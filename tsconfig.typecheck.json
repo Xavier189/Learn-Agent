@@ -19,6 +19,8 @@
         "packages/page-controller/src/**/*",
         "packages/ui/src/**/*",
         "packages/core/src/**/*",
+        "packages/toolset/src/**/*",
+        "packages/explorer/src/**/*",
         "packages/page-agent/src/**/*",
         "packages/website/src/**/*"
     ]

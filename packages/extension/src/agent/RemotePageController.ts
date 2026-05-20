@@ -137,6 +137,30 @@ export class RemotePageController {
 		return this.remoteCallDomAction('execute_javascript', args)
 	}
 
+	// --- Locator-based methods (for Explorer / executor toolsets) ---
+
+	async getLocatorsForIndex(...args: any[]): Promise<any> {
+		return this.remoteCallDomAction('get_locators_for_index', args)
+	}
+
+	async clickByLocators(...args: any[]): Promise<DomActionReturn> {
+		const res = await this.remoteCallDomAction('click_by_locators', args)
+		await new Promise((resolve) => setTimeout(resolve, 1000))
+		return res
+	}
+
+	async inputTextByLocators(...args: any[]): Promise<DomActionReturn> {
+		return this.remoteCallDomAction('input_text_by_locators', args)
+	}
+
+	async selectOptionByLocators(...args: any[]): Promise<DomActionReturn> {
+		return this.remoteCallDomAction('select_option_by_locators', args)
+	}
+
+	async findElementByLocators(...args: any[]): Promise<any> {
+		return this.remoteCallDomAction('find_element_by_locators', args)
+	}
+
 	/** @note Managed by content script via storage polling. */
 	async showMask(): Promise<void> {}
 	/** @note Managed by content script via storage polling. */

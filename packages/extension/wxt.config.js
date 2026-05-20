@@ -55,7 +55,7 @@ export default defineConfig({
 		},
 		web_accessible_resources: [
 			{
-				resources: ['main-world.js'],
+				resources: ['main-world.js', 'page-controller-main.js'],
 				matches: ['*://*/*'],
 			},
 		],

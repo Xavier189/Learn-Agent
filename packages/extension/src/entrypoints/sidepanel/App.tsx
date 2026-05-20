@@ -1,9 +1,10 @@
-import { History, Send, Settings, Square } from 'lucide-react'
+import { Download, History, Search, Send, Settings, Square } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ConfigPanel } from '@/components/ConfigPanel'
 import { HistoryDetail } from '@/components/HistoryDetail'
 import { HistoryList } from '@/components/HistoryList'
+import { RecordingSetup } from '@/components/RecordingSetup'
 import { ActivityCard, EventCard } from '@/components/cards'
 import { EmptyState, Logo, MotionOverlay, StatusDot } from '@/components/misc'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,19 @@ export default function App() {
 	const historyRef = useRef<HTMLDivElement>(null)
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-	const { status, history, activity, currentTask, config, execute, stop, configure } = useAgent()
+	const {
+		status,
+		history,
+		activity,
+		currentTask,
+		config,
+		explorerMode,
+		execute,
+		stop,
+		configure,
+		setExplorerMode,
+		downloadManifest,
+	} = useAgent()
 
 	// Persist session when task finishes
 	const prevStatusRef = useRef(status)
@@ -131,6 +144,56 @@ export default function App() {
 	const isRunning = status === 'running'
 	const showEmptyState = !currentTask && history.length === 0 && !isRunning
 
+	// Explorer 模式 + 空状态 -> 直接显示结构化表单，替代 chat 视图
+	if (explorerMode && showEmptyState) {
+		return (
+			<RecordingSetup
+				onSubmit={(markdown) => runTask(markdown)}
+				onCancel={() => setExplorerMode(false)}
+				headerExtras={
+					<>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onClick={() => {
+								try {
+									downloadManifest()
+								} catch (err) {
+									console.error('[SidePanel] Failed to download manifest:', err)
+								}
+							}}
+							className="cursor-pointer"
+							aria-label="Download manifest"
+							title="Download recorded manifest as JSON"
+						>
+							<Download className="size-3.5" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onClick={() => setView({ name: 'history' })}
+							className="cursor-pointer"
+							aria-label="History"
+							title="History"
+						>
+							<History className="size-3.5" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onClick={() => setView({ name: 'config' })}
+							className="cursor-pointer"
+							aria-label="Settings"
+							title="Settings"
+						>
+							<Settings className="size-3.5" />
+						</Button>
+					</>
+				}
+			/>
+		)
+	}
+
 	return (
 		<div className="relative flex flex-col h-screen bg-background">
 			<MotionOverlay active={isRunning} />
@@ -138,10 +201,50 @@ export default function App() {
 			<header className="flex items-center justify-between border-b px-3 py-2">
 				<div className="flex items-center gap-2">
 					<Logo className="size-5" />
-					<span className="text-sm font-medium">Page Agent Ext</span>
+					<span className="text-sm font-medium">
+						{explorerMode ? 'Explorer (Recording)' : 'Page Agent Ext'}
+					</span>
 				</div>
 				<div className="flex items-center gap-1">
 					<StatusDot status={status} />
+					<Button
+						variant={explorerMode ? 'default' : 'ghost'}
+						size="icon-sm"
+						onClick={() => {
+							if (status === 'running') {
+								console.warn('[SidePanel] Cannot toggle explorer while a task is running')
+								return
+							}
+							setExplorerMode(!explorerMode)
+						}}
+						className="cursor-pointer"
+						aria-label="Toggle explorer mode"
+						title={
+							explorerMode
+								? 'Explorer mode: ON (click to disable)'
+								: 'Explorer mode: OFF (click to record)'
+						}
+					>
+						<Search className="size-3.5" />
+					</Button>
+					{explorerMode && (
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							onClick={() => {
+								try {
+									downloadManifest()
+								} catch (err) {
+									console.error('[SidePanel] Failed to download manifest:', err)
+								}
+							}}
+							className="cursor-pointer"
+							aria-label="Download manifest"
+							title="Download recorded manifest as JSON"
+						>
+							<Download className="size-3.5" />
+						</Button>
+					)}
 					<Button
 						variant="ghost"
 						size="icon-sm"

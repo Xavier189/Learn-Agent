@@ -8,6 +8,8 @@
         "packages/ui",
         "packages/llms",
         "packages/core",
+        "packages/toolset",
+        "packages/explorer",
         "packages/page-agent",
         "packages/mcp",
         "packages/extension",

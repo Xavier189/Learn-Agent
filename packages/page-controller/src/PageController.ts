@@ -17,8 +17,9 @@ import {
 import * as dom from './dom'
 import type { FlatDomTree, InteractiveElementDomNode } from './dom/dom_tree/type'
 import { getPageInfo } from './dom/getPageInfo'
+import { type Locator, getLocators, resolveLocators } from './locator'
 import { patchReact } from './patches/react'
-import { isAnchorElement } from './utils'
+import { isAnchorElement, isSelectElement } from './utils'
 
 /**
  * Configuration for PageController
@@ -226,6 +227,96 @@ export class PageController extends EventTarget {
 		dom.cleanUpHighlights()
 	}
 
+	// ======= Locator Operations =======
+
+	/**
+	 * Extract stable locators (xpath + css + anchor) for the element currently
+	 * referenced by `index`. Intended for use during recording — execution-time
+	 * code should resolve locators via findElementByLocators instead.
+	 */
+	async getLocatorsForIndex(index: number): Promise<Locator[]> {
+		this.assertIndexed()
+		const element = getElementByIndex(this.selectorMap, index)
+		return getLocators(element)
+	}
+
+	/**
+	 * Try locators in priority order and return the first HTMLElement that
+	 * matches. Returns null when none resolve — callers must handle the miss.
+	 * Does not require updateTree() because it walks the live DOM directly.
+	 */
+	async findElementByLocators(
+		locators: Locator[]
+	): Promise<{ element: HTMLElement; matched: Locator } | null> {
+		return resolveLocators(locators)
+	}
+
+	/**
+	 * Click the element identified by the given locators.
+	 */
+	async clickByLocators(locators: Locator[]): Promise<ActionResult> {
+		try {
+			const match = resolveLocators(locators)
+			if (!match) {
+				return { success: false, message: `❌ No element matched any locator` }
+			}
+			await clickElement(match.element)
+			if (isAnchorElement(match.element) && match.element.target === '_blank') {
+				return {
+					success: true,
+					message: `✅ Clicked element (locator: ${match.matched.type}). ⚠️ Link opened in a new tab.`,
+				}
+			}
+			return { success: true, message: `✅ Clicked element (locator: ${match.matched.type}).` }
+		} catch (error) {
+			return { success: false, message: `❌ Failed to click element by locator: ${error}` }
+		}
+	}
+
+	/**
+	 * Input text into the element identified by the given locators.
+	 */
+	async inputTextByLocators(locators: Locator[], text: string): Promise<ActionResult> {
+		try {
+			const match = resolveLocators(locators)
+			if (!match) {
+				return { success: false, message: `❌ No element matched any locator` }
+			}
+			await inputTextElement(match.element, text)
+			return {
+				success: true,
+				message: `✅ Input text into element (locator: ${match.matched.type}).`,
+			}
+		} catch (error) {
+			return { success: false, message: `❌ Failed to input text by locator: ${error}` }
+		}
+	}
+
+	/**
+	 * Select a dropdown option on the element identified by the given locators.
+	 */
+	async selectOptionByLocators(locators: Locator[], text: string): Promise<ActionResult> {
+		try {
+			const match = resolveLocators(locators)
+			if (!match) {
+				return { success: false, message: `❌ No element matched any locator` }
+			}
+			if (!isSelectElement(match.element)) {
+				return {
+					success: false,
+					message: `❌ Element matched by locator is not a <select> element`,
+				}
+			}
+			await selectOptionElement(match.element, text)
+			return {
+				success: true,
+				message: `✅ Selected option in element (locator: ${match.matched.type}).`,
+			}
+		} catch (error) {
+			return { success: false, message: `❌ Failed to select option by locator: ${error}` }
+		}
+	}
+
 	// ======= Element Actions =======
 
 	/**
@@ -431,3 +522,4 @@ export class PageController extends EventTarget {
 }
 
 export * from './actions'
+export * from './locator'

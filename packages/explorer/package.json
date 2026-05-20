@@ -1,0 +1,29 @@
+{
+    "name": "@page-agent/explorer",
+    "version": "1.8.1",
+    "private": true,
+    "type": "module",
+    "main": "./src/index.ts",
+    "types": "./src/index.ts",
+    "exports": {
+        ".": {
+            "types": "./src/index.ts",
+            "default": "./src/index.ts"
+        }
+    },
+    "description": "Explorer agent — drives PageAgent in recording mode, captures element interactions with stable locators, and emits a ToolSetManifest",
+    "author": "Simon<gaomeng1900>",
+    "license": "MIT",
+    "dependencies": {
+        "@page-agent/core": "1.8.1",
+        "@page-agent/llms": "1.8.1",
+        "@page-agent/page-controller": "1.8.1",
+        "@page-agent/toolset": "1.8.1"
+    },
+    "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0"
+    },
+    "devDependencies": {
+        "zod": "^4.3.6"
+    }
+}

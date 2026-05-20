@@ -12,6 +12,7 @@ import type { LLMConfig } from '@page-agent/llms'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { MultiPageAgent } from './MultiPageAgent'
+import { MultiPageExplorer } from './MultiPageExplorer'
 import { DEMO_CONFIG, migrateLegacyEndpoint } from './constants'
 
 /** Language preference: undefined means follow system */
@@ -35,49 +36,65 @@ export interface UseAgentResult {
 	activity: AgentActivity | null
 	currentTask: string
 	config: ExtConfig | null
+	explorerMode: boolean
 	execute: (task: string) => Promise<ExecutionResult>
 	stop: () => void
 	configure: (config: ExtConfig) => Promise<void>
+	setExplorerMode: (enabled: boolean) => void
+	/** Only meaningful in explorer mode; throws otherwise */
+	downloadManifest: () => void
+	/** Only meaningful in explorer mode; returns null otherwise */
+	getExplorer: () => MultiPageExplorer | null
 }
 
 export function useAgent(): UseAgentResult {
-	const agentRef = useRef<MultiPageAgent | null>(null)
+	const agentRef = useRef<MultiPageAgent | MultiPageExplorer | null>(null)
 	const [status, setStatus] = useState<AgentStatus>('idle')
 	const [history, setHistory] = useState<HistoricalEvent[]>([])
 	const [activity, setActivity] = useState<AgentActivity | null>(null)
 	const [currentTask, setCurrentTask] = useState('')
 	const [config, setConfig] = useState<ExtConfig | null>(null)
+	const [explorerMode, setExplorerModeState] = useState<boolean>(false)
 
 	useEffect(() => {
-		chrome.storage.local.get(['llmConfig', 'language', 'advancedConfig']).then((result) => {
-			let llmConfig = (result.llmConfig as LLMConfig) ?? DEMO_CONFIG
-			const language = (result.language as SupportedLanguage) || undefined
-			const advancedConfig = (result.advancedConfig as AdvancedConfig) ?? {}
+		chrome.storage.local
+			.get(['llmConfig', 'language', 'advancedConfig', 'explorerMode'])
+			.then((result) => {
+				let llmConfig = (result.llmConfig as LLMConfig) ?? DEMO_CONFIG
+				const language = (result.language as SupportedLanguage) || undefined
+				const advancedConfig = (result.advancedConfig as AdvancedConfig) ?? {}
+				const savedExplorerMode = (result.explorerMode as boolean) ?? false
 
-			// Auto-migrate legacy testing endpoints
-			const migrated = migrateLegacyEndpoint(llmConfig)
-			if (migrated !== llmConfig) {
-				llmConfig = migrated
-				chrome.storage.local.set({ llmConfig: migrated })
-			} else if (!result.llmConfig) {
-				chrome.storage.local.set({ llmConfig: DEMO_CONFIG })
-			}
+				// Auto-migrate legacy testing endpoints
+				const migrated = migrateLegacyEndpoint(llmConfig)
+				if (migrated !== llmConfig) {
+					llmConfig = migrated
+					chrome.storage.local.set({ llmConfig: migrated })
+				} else if (!result.llmConfig) {
+					chrome.storage.local.set({ llmConfig: DEMO_CONFIG })
+				}
 
-			setConfig({ ...llmConfig, ...advancedConfig, language })
-		})
+				setExplorerModeState(savedExplorerMode)
+				setConfig({ ...llmConfig, ...advancedConfig, language })
+			})
 	}, [])
 
 	useEffect(() => {
 		if (!config) return
 
 		const { systemInstruction, ...agentConfig } = config
-		const agent = new MultiPageAgent({
-			...agentConfig,
-			instructions: systemInstruction ? { system: systemInstruction } : undefined,
-		})
+		const agent: MultiPageAgent | MultiPageExplorer = explorerMode
+			? new MultiPageExplorer({
+					...agentConfig,
+					instructions: systemInstruction ? { system: systemInstruction } : undefined,
+				})
+			: new MultiPageAgent({
+					...agentConfig,
+					instructions: systemInstruction ? { system: systemInstruction } : undefined,
+				})
 		agentRef.current = agent
 
-		const handleStatusChange = (e: Event) => {
+		const handleStatusChange = () => {
 			const newStatus = agent.status as AgentStatus
 			setStatus(newStatus)
 			if (newStatus === 'idle' || newStatus === 'completed' || newStatus === 'error') {
@@ -85,7 +102,7 @@ export function useAgent(): UseAgentResult {
 			}
 		}
 
-		const handleHistoryChange = (e: Event) => {
+		const handleHistoryChange = () => {
 			setHistory([...agent.history])
 		}
 
@@ -104,7 +121,7 @@ export function useAgent(): UseAgentResult {
 			agent.removeEventListener('activity', handleActivity)
 			agent.dispose()
 		}
-	}, [config])
+	}, [config, explorerMode])
 
 	const execute = useCallback(async (task: string) => {
 		const agent = agentRef.current
@@ -118,6 +135,26 @@ export function useAgent(): UseAgentResult {
 	const stop = useCallback(() => {
 		agentRef.current?.stop()
 	}, [])
+
+	const setExplorerMode = useCallback((enabled: boolean) => {
+		chrome.storage.local.set({ explorerMode: enabled })
+		setExplorerModeState(enabled)
+	}, [])
+
+	const getExplorer = useCallback((): MultiPageExplorer | null => {
+		const agent = agentRef.current
+		return agent instanceof MultiPageExplorer ? agent : null
+	}, [])
+
+	const downloadManifest = useCallback(() => {
+		const explorer = getExplorer()
+		if (!explorer) {
+			throw new Error(
+				'downloadManifest is only available in explorer mode. Toggle "Explorer mode" on.'
+			)
+		}
+		explorer.downloadManifest()
+	}, [getExplorer])
 
 	const configure = useCallback(
 		async ({
@@ -154,8 +191,12 @@ export function useAgent(): UseAgentResult {
 		activity,
 		currentTask,
 		config,
+		explorerMode,
 		execute,
 		stop,
 		configure,
+		setExplorerMode,
+		downloadManifest,
+		getExplorer,
 	}
 }

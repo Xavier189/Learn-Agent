@@ -1,10 +1,71 @@
 /**
- * content script for RemotePageController
+ * Content script bridge for RemotePageController.
+ *
+ * Runs in the ISOLATED world. Does NOT create a PageController itself.
+ * Instead, it injects a main-world script (`page-controller-main.ts`) that
+ * runs PageController in the page's JS context — identical to script
+ * injection mode. Communication is via window.postMessage.
+ *
+ * This solves the core issue: isolated-world content scripts cannot detect
+ * JS-set event handlers (element.onclick) or certain dynamic styles, causing
+ * elements like <img> buttons to be missed during DOM extraction.
  */
 import { PageController } from '@page-agent/page-controller'
 
+const CHANNEL_REQUEST = 'PAGE_AGENT_PC_REQUEST'
+const CHANNEL_RESPONSE = 'PAGE_AGENT_PC_RESPONSE'
+
+let requestId = 0
+const pendingRequests = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>()
+
+function sendToMainWorld(action: string, payload?: any[]): Promise<any> {
+	return new Promise((resolve, reject) => {
+		const id = ++requestId
+		pendingRequests.set(id, { resolve, reject })
+		window.postMessage({ channel: CHANNEL_REQUEST, id, action, payload }, '*')
+
+		setTimeout(() => {
+			if (pendingRequests.has(id)) {
+				pendingRequests.delete(id)
+				reject(new Error(`[PageController bridge] Timeout for action: ${action}`))
+			}
+		}, 30_000)
+	})
+}
+
+window.addEventListener('message', (e) => {
+	if (e.source !== window) return
+	const data = e.data
+	if (typeof data !== 'object' || data === null) return
+	if (data.channel !== CHANNEL_RESPONSE) return
+
+	const { id, result } = data
+	if (id === 0) return // ready signal, ignore
+
+	const pending = pendingRequests.get(id)
+	if (pending) {
+		pendingRequests.delete(id)
+		pending.resolve(result)
+	}
+})
+
+/**
+ * Mask is managed separately in the isolated world because it needs to
+ * respond to chrome.storage polling (agent heartbeat). The mask DOM is
+ * injected by the isolated world content script — it doesn't need main
+ * world access.
+ */
+let maskController: PageController | null = null
+
+function getMaskController(): PageController {
+	if (!maskController) {
+		maskController = new PageController({ enableMask: true, viewportExpansion: -1 })
+	}
+	return maskController
+}
+
 export function initPageController() {
-	let pageController: PageController | null = null
+	let mainWorldReady = false
 	let intervalID: number | null = null
 
 	const myTabIdPromise = chrome.runtime
@@ -17,16 +78,21 @@ export function initPageController() {
 			return null
 		})
 
-	function getPC(): PageController {
-		if (!pageController) {
-			pageController = new PageController({
-				enableMask: false,
-				viewportExpansion: 400,
-			})
-		}
-		return pageController
-	}
+	// Inject the main-world script that runs PageController
+	injectMainWorldScript()
 
+	// Listen for ready signal
+	const readyHandler = (e: MessageEvent) => {
+		if (e.source !== window) return
+		const data = e.data
+		if (data?.channel === CHANNEL_RESPONSE && data?.id === 0 && data?.result?.ready) {
+			mainWorldReady = true
+			window.removeEventListener('message', readyHandler)
+		}
+	}
+	window.addEventListener('message', readyHandler)
+
+	// Mask polling (same as before — runs in isolated world)
 	intervalID = window.setInterval(async () => {
 		const agentHeartbeat = (await chrome.storage.local.get('agentHeartbeat')).agentHeartbeat
 		const now = Date.now()
@@ -38,98 +104,49 @@ export function initPageController() {
 		const shouldShowMask = isAgentRunning && agentInTouch && currentTabId === (await myTabIdPromise)
 
 		if (shouldShowMask) {
-			const pc = getPC()
-			pc.initMask()
-			await pc.showMask()
+			const mc = getMaskController()
+			mc.initMask()
+			await mc.showMask()
 		} else {
-			// await getPC().hideMask()
-			if (pageController) {
-				pageController.hideMask()
-				pageController.cleanUpHighlights()
+			if (maskController) {
+				maskController.hideMask()
+				maskController.cleanUpHighlights()
 			}
 		}
 
 		if (!isAgentRunning && agentInTouch) {
-			if (pageController) {
-				pageController.dispose()
-				pageController = null
+			if (maskController) {
+				maskController.dispose()
+				maskController = null
 			}
 		}
 	}, 500)
 
+	// Handle PAGE_CONTROL messages from background/sidepanel
 	chrome.runtime.onMessage.addListener((message, sender, sendResponse): true | undefined => {
-		if (message.type !== 'PAGE_CONTROL') {
-			// sendResponse({
-			// 	success: false,
-			// 	error: `[RemotePageController.ContentScript]: Invalid message type: ${message.type}`,
-			// })
-			return
-		}
+		if (message.type !== 'PAGE_CONTROL') return
 
 		const { action, payload } = message
-		const methodName = getMethodName(action)
 
-		const pc = getPC() as any
+		if (action === 'get_my_tab_id') return // handled above
 
-		switch (action) {
-			case 'get_last_update_time':
-			case 'get_browser_state':
-			case 'update_tree':
-			case 'clean_up_highlights':
-			case 'click_element':
-			case 'input_text':
-			case 'select_option':
-			case 'scroll':
-			case 'scroll_horizontally':
-			case 'execute_javascript':
-				pc[methodName](...(payload || []))
-					.then((result: any) => sendResponse(result))
-					.catch((error: any) =>
-						sendResponse({
-							success: false,
-							error: error instanceof Error ? error.message : String(error),
-						})
-					)
-				break
-
-			default:
+		// Forward to main world
+		sendToMainWorld(action, payload || [])
+			.then((result: any) => sendResponse(result))
+			.catch((error: any) =>
 				sendResponse({
 					success: false,
-					error: `Unknown PAGE_CONTROL action: ${action}`,
+					error: error instanceof Error ? error.message : String(error),
 				})
-		}
+			)
 
-		return true
+		return true // async response
 	})
 }
 
-function getMethodName(action: string): string {
-	switch (action) {
-		case 'get_last_update_time':
-			return 'getLastUpdateTime' as const
-		case 'get_browser_state':
-			return 'getBrowserState' as const
-		case 'update_tree':
-			return 'updateTree' as const
-		case 'clean_up_highlights':
-			return 'cleanUpHighlights' as const
-
-		// DOM actions
-
-		case 'click_element':
-			return 'clickElement' as const
-		case 'input_text':
-			return 'inputText' as const
-		case 'select_option':
-			return 'selectOption' as const
-		case 'scroll':
-			return 'scroll' as const
-		case 'scroll_horizontally':
-			return 'scrollHorizontally' as const
-		case 'execute_javascript':
-			return 'executeJavascript' as const
-
-		default:
-			return action
-	}
+function injectMainWorldScript() {
+	const script = document.createElement('script')
+	script.src = chrome.runtime.getURL('/page-controller-main.js')
+	script.onload = () => script.remove()
+	;(document.head || document.documentElement).appendChild(script)
 }
