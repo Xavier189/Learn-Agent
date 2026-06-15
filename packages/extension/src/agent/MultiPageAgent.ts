@@ -1,4 +1,5 @@
 import { type AgentConfig, PageAgentCore } from '@page-agent/core'
+import { type ParsedSkill, skillsToTools } from '@page-agent/skills'
 
 import { RemotePageController } from './RemotePageController'
 import { TabsController } from './TabsController'
@@ -14,19 +15,28 @@ function detectLanguage(): 'en-US' | 'zh-CN' {
 interface MultiPageAgentConfig extends AgentConfig {
 	includeInitialTab?: boolean
 	experimentalIncludeAllTabs?: boolean
+	/**
+	 * Phase 1 skills surface. Each entry contributes its atoms / macros and a
+	 * SKILL.md preamble to the agent's system prompt. The host's tab tools are
+	 * always layered on top via `extraTools`.
+	 */
+	skills?: ParsedSkill[]
 }
 
 /**
  * MultiPageAgent
  * - use with extension
  * - can be used from a side panel or a content script
+ * - optionally enriched with one or more loaded Skills
  */
 export class MultiPageAgent extends PageAgentCore {
+	readonly tabsController: TabsController
+
 	constructor(config: MultiPageAgentConfig) {
 		// multi page controller
 		const tabsController = new TabsController()
 		const pageController = new RemotePageController(tabsController)
-		const customTools = createTabTools(tabsController)
+		const tabTools = createTabTools(tabsController)
 
 		// system prompt - auto-detect language if not specified
 		const language = config.language ?? detectLanguage()
@@ -35,6 +45,22 @@ export class MultiPageAgent extends PageAgentCore {
 			/Default working language: \*\*.*?\*\*/,
 			`Default working language: **${targetLanguage}**`
 		)
+
+		// Tool surface assembly:
+		//   - Default: tabTools only.
+		//   - skills (Phase 1 path): compile via skillsToTools, host tab tools
+		//     layered on top via extraTools so they win on name conflicts.
+		let customTools: Record<string, any> = tabTools
+		let extraInstructions: string | undefined = config.instructions?.system
+		if (config.skills && config.skills.length > 0) {
+			const built = skillsToTools(config.skills, {
+				extraTools: tabTools,
+				extraSystemInstructions: config.instructions?.system,
+				strict: false,
+			})
+			customTools = built.customTools
+			extraInstructions = built.systemInstructions
+		}
 
 		const includeInitialTab = config.includeInitialTab ?? true
 		const experimentalIncludeAllTabs = config.experimentalIncludeAllTabs ?? false
@@ -51,8 +77,11 @@ export class MultiPageAgent extends PageAgentCore {
 		super({
 			...config,
 			pageController: pageController as any,
-			customTools: customTools,
+			customTools,
 			customSystemPrompt: systemPrompt,
+			instructions: extraInstructions
+				? { ...config.instructions, system: extraInstructions }
+				: config.instructions,
 
 			onBeforeTask: async (agent) => {
 				await tabsController.init(agent.task, { includeInitialTab, experimentalIncludeAllTabs })
@@ -98,5 +127,7 @@ export class MultiPageAgent extends PageAgentCore {
 				tabsController.dispose()
 			},
 		})
+
+		this.tabsController = tabsController
 	}
 }

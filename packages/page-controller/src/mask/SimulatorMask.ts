@@ -5,6 +5,20 @@ import { isPageDark } from './checkDarkMode'
 import styles from './SimulatorMask.module.css'
 import cursorStyles from './cursor.module.css'
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const MAX_TRAJECTORY_POINTS = 30
+
+type TrajectoryKind = 'click' | 'input' | 'select'
+
+interface TrajectoryNode {
+	x: number
+	y: number
+	kind: TrajectoryKind
+	circle: SVGCircleElement
+	label?: SVGTextElement
+	connector?: SVGPathElement
+}
+
 export class SimulatorMask extends EventTarget {
 	shown: boolean = false
 	wrapper = document.createElement('div')
@@ -20,11 +34,16 @@ export class SimulatorMask extends EventTarget {
 	#targetCursorX = 0
 	#targetCursorY = 0
 
+	#trajectoryLayer: SVGSVGElement
+	#trajectoryNodes: TrajectoryNode[] = []
+
 	constructor() {
 		super()
 
 		this.wrapper.id = 'page-agent-runtime_simulator-mask'
 		this.wrapper.className = styles.wrapper
+		// Default to executor accent — `setMode` flips this on demand.
+		this.wrapper.setAttribute('data-mode', 'agent')
 		this.wrapper.setAttribute('data-browser-use-ignore', 'true')
 		this.wrapper.setAttribute('data-page-agent-ignore', 'true')
 
@@ -70,6 +89,14 @@ export class SimulatorMask extends EventTarget {
 			e.preventDefault()
 		})
 
+		// Trajectory layer — sits between motion overlay and cursor so that
+		// nodes glow on top of the dimmed background but underneath the AI
+		// pointer.
+		this.#trajectoryLayer = document.createElementNS(SVG_NS, 'svg')
+		this.#trajectoryLayer.setAttribute('class', styles.trajectoryLayer)
+		this.#trajectoryLayer.setAttribute('aria-hidden', 'true')
+		this.wrapper.appendChild(this.#trajectoryLayer)
+
 		// Create AI cursor
 		this.#createCursor()
 		// this.show()
@@ -95,17 +122,48 @@ export class SimulatorMask extends EventTarget {
 		const disablePassThroughListener = () => {
 			this.wrapper.style.pointerEvents = 'auto'
 		}
+		const trajectoryPointListener = (event: Event) => {
+			const { x, y, label, kind } = (event as CustomEvent).detail as {
+				x: number
+				y: number
+				label?: string
+				kind?: TrajectoryKind
+			}
+			this.addTrajectoryPoint(x, y, label, kind ?? 'click')
+		}
+		const trajectoryClearListener = () => {
+			this.clearTrajectory()
+		}
+		const macroBoundaryListener = (event: Event) => {
+			const { phase } = (event as CustomEvent).detail as {
+				name: string
+				phase: 'begin' | 'end'
+			}
+			this.flashMacroRibbon(phase)
+		}
+		const modeListener = (event: Event) => {
+			const { mode } = (event as CustomEvent).detail as { mode: 'agent' | 'explorer' }
+			this.setMode(mode)
+		}
 
 		window.addEventListener('PageAgent::MovePointerTo', movePointerToListener)
 		window.addEventListener('PageAgent::ClickPointer', clickPointerListener)
 		window.addEventListener('PageAgent::EnablePassThrough', enablePassThroughListener)
 		window.addEventListener('PageAgent::DisablePassThrough', disablePassThroughListener)
+		window.addEventListener('PageAgent::TrajectoryPoint', trajectoryPointListener)
+		window.addEventListener('PageAgent::TrajectoryClear', trajectoryClearListener)
+		window.addEventListener('PageAgent::MacroBoundary', macroBoundaryListener)
+		window.addEventListener('PageAgent::Mode', modeListener)
 
 		this.addEventListener('dispose', () => {
 			window.removeEventListener('PageAgent::MovePointerTo', movePointerToListener)
 			window.removeEventListener('PageAgent::ClickPointer', clickPointerListener)
 			window.removeEventListener('PageAgent::EnablePassThrough', enablePassThroughListener)
 			window.removeEventListener('PageAgent::DisablePassThrough', disablePassThroughListener)
+			window.removeEventListener('PageAgent::TrajectoryPoint', trajectoryPointListener)
+			window.removeEventListener('PageAgent::TrajectoryClear', trajectoryClearListener)
+			window.removeEventListener('PageAgent::MacroBoundary', macroBoundaryListener)
+			window.removeEventListener('PageAgent::Mode', modeListener)
 		})
 	}
 
@@ -175,6 +233,126 @@ export class SimulatorMask extends EventTarget {
 		this.#cursor.classList.add(cursorStyles.clicking)
 	}
 
+	/**
+	 * Drop a trajectory beacon at the given viewport coordinates. Each beacon
+	 * pulses in, optionally renders a short text label, and is connected to
+	 * the previous beacon by a flowing dashed line. Past the cap defined by
+	 * `MAX_TRAJECTORY_POINTS`, the oldest node is faded out and removed so
+	 * the layer stays readable on long sessions.
+	 */
+	addTrajectoryPoint(x: number, y: number, label?: string, kind: TrajectoryKind = 'click') {
+		if (this.#disposed) return
+		// Auto-show the mask the first time we receive activity. Trajectory
+		// arrives during execution, the mask should already be visible — but
+		// guard against the bare case (e.g. unit harness) so nodes are not
+		// invisible.
+		if (!this.shown) {
+			this.show()
+		}
+
+		const previous = this.#trajectoryNodes[this.#trajectoryNodes.length - 1]
+
+		const circle = document.createElementNS(SVG_NS, 'circle') as SVGCircleElement
+		circle.setAttribute('class', styles.trajectoryNode)
+		circle.setAttribute('cx', `${x}`)
+		circle.setAttribute('cy', `${y}`)
+		circle.setAttribute('r', '3')
+		circle.setAttribute('fill', 'var(--mask-accent)')
+		this.#trajectoryLayer.appendChild(circle)
+
+		let connector: SVGPathElement | undefined
+		if (previous) {
+			connector = document.createElementNS(SVG_NS, 'path') as SVGPathElement
+			connector.setAttribute('class', styles.trajectoryLine)
+			connector.setAttribute('d', this.#buildConnectorPath(previous, { x, y }))
+			this.#trajectoryLayer.insertBefore(connector, circle)
+		}
+
+		let labelEl: SVGTextElement | undefined
+		if (label) {
+			labelEl = document.createElementNS(SVG_NS, 'text') as SVGTextElement
+			labelEl.setAttribute('class', styles.trajectoryLabel)
+			labelEl.setAttribute('x', `${x + 14}`)
+			labelEl.setAttribute('y', `${y - 14}`)
+			labelEl.textContent = truncateLabel(label)
+			this.#trajectoryLayer.appendChild(labelEl)
+		}
+
+		const node: TrajectoryNode = { x, y, kind, circle, connector, label: labelEl }
+		this.#trajectoryNodes.push(node)
+
+		while (this.#trajectoryNodes.length > MAX_TRAJECTORY_POINTS) {
+			const oldest = this.#trajectoryNodes.shift()
+			if (oldest) this.#fadeOutNode(oldest)
+		}
+	}
+
+	clearTrajectory() {
+		if (this.#disposed) return
+		const nodes = this.#trajectoryNodes.splice(0, this.#trajectoryNodes.length)
+		for (const node of nodes) this.#fadeOutNode(node)
+	}
+
+	flashMacroRibbon(phase: 'begin' | 'end') {
+		if (this.#disposed) return
+		const ribbon = document.createElement('div')
+		ribbon.className = styles.macroRibbon
+		ribbon.setAttribute('data-phase', phase)
+		this.wrapper.appendChild(ribbon)
+		// Tear down once the keyframes settle so the DOM does not accumulate
+		// invisible overlays. `animationend` fires once because the ribbon has
+		// a single named animation.
+		const cleanup = () => {
+			ribbon.remove()
+		}
+		ribbon.addEventListener('animationend', cleanup, { once: true })
+		// Failsafe — if the animation is interrupted (e.g. dispose during
+		// transition), force-remove after a generous timeout.
+		setTimeout(cleanup, 1500)
+	}
+
+	setMode(mode: 'agent' | 'explorer') {
+		this.wrapper.setAttribute('data-mode', mode)
+	}
+
+	#buildConnectorPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+		const mode = this.wrapper.getAttribute('data-mode')
+		if (mode === 'explorer') {
+			// Quadratic curve with a midpoint nudged perpendicular to the
+			// segment — gives the explorer trajectory a more "wandering"
+			// feel that matches the warm accent.
+			const mx = (from.x + to.x) / 2
+			const my = (from.y + to.y) / 2
+			const dx = to.x - from.x
+			const dy = to.y - from.y
+			const length = Math.hypot(dx, dy) || 1
+			const offset = Math.min(40, length / 4)
+			const nx = -dy / length
+			const ny = dx / length
+			const cx = mx + nx * offset
+			const cy = my + ny * offset
+			return `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`
+		}
+		return `M ${from.x} ${from.y} L ${to.x} ${to.y}`
+	}
+
+	#fadeOutNode(node: TrajectoryNode) {
+		const { circle, connector, label } = node
+		const removeAfterFade = (el: SVGElement | undefined) => {
+			if (!el) return
+			el.classList.add(styles.trajectoryFade)
+			el.addEventListener('animationend', () => el.remove(), { once: true })
+			// Failsafe in case the element is detached before the animation
+			// completes — we'd otherwise leak a hidden but live SVG node.
+			setTimeout(() => {
+				if (el.isConnected) el.remove()
+			}, 1200)
+		}
+		removeAfterFade(circle)
+		removeAfterFade(connector)
+		removeAfterFade(label)
+	}
+
 	show() {
 		if (this.shown || this.#disposed) return
 
@@ -214,4 +392,9 @@ export class SimulatorMask extends EventTarget {
 		this.wrapper.remove()
 		this.dispatchEvent(new Event('dispose'))
 	}
+}
+
+function truncateLabel(label: string): string {
+	const trimmed = label.trim().replace(/\s+/g, ' ')
+	return trimmed.length > 28 ? trimmed.slice(0, 27) + '…' : trimmed
 }

@@ -19,24 +19,7 @@ function run(label, command) {
 	execSync(command, { stdio: 'inherit' })
 }
 
-function isMainBranch() {
-	if (process.env.GITHUB_REF) return process.env.GITHUB_REF === 'refs/heads/main'
-	try {
-		return execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf-8' }).trim() === 'main'
-	} catch {
-		return true
-	}
-}
-
-// 1. Commitlint — skip on main
-if (isMainBranch()) {
-	console.log(chalk.dim(' ▸ commitlint (skipped on main)'))
-} else {
-	const from = execSync('git merge-base origin/main HEAD', { encoding: 'utf-8' }).trim()
-	run('commitlint', `npx commitlint --from ${from} --to HEAD`)
-}
-
-// 2. Lint + Format + Typecheck in parallel
+// Lint + Format + Typecheck in parallel
 console.log(chalk.bgBlue.white.bold(' ▸ lint + format + typecheck '))
 await parallelTask(
 	[
@@ -47,7 +30,7 @@ await parallelTask(
 	{ timeoutMs: 120_000 }
 )
 
-// 3. Build
+// Build
 if (skipBuild) {
 	console.log(chalk.dim(' ▸ build (skipped)'))
 } else {

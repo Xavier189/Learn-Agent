@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 /**
- * Full build pipeline. Equivalent to:
- *   npm run cleanup && npm run build --workspaces --if-present
- *                    && npm run build:website -w @page-agent/website
- *                    && npm run zip -w @page-agent/ext
- *
- * 1. cleanup
- * 2. build everything in parallel (libs + website + extension)
+ * Build pipeline. Cleans previous dist/output, then builds every workspace
+ * package that exposes a `build` script (libs first), and finally packages
+ * the extension as a zip.
  */
 import chalk from 'chalk'
 import { execSync } from 'child_process'
@@ -23,9 +19,8 @@ const rootPkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf-8'))
 console.log(chalk.bgBlue.white.bold(' ▸ cleanup '))
 execSync('npm run cleanup', { cwd: rootDir, stdio: 'inherit' })
 
-// Step 2: build all in parallel
-console.log(chalk.bgBlue.white.bold(' ▸ build '))
-const tasks = rootPkg.workspaces
+// Step 2: build any package that exposes a `build` script (libs).
+const libTasks = rootPkg.workspaces
 	.map((ws) => {
 		const dir = join(rootDir, ws)
 		const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf-8'))
@@ -33,13 +28,14 @@ const tasks = rootPkg.workspaces
 	})
 	.filter(Boolean)
 
-tasks.push(
-	{
-		label: '@page-agent/website',
-		command: 'npm run build:website',
-		cwd: join(rootDir, 'packages/website'),
-	},
-	{ label: '@page-agent/ext', command: 'npm run zip', cwd: join(rootDir, 'packages/extension') }
-)
+if (libTasks.length) {
+	console.log(chalk.bgBlue.white.bold(' ▸ build libs '))
+	await parallelTask(libTasks, { timeoutMs: 120_000 })
+}
 
-await parallelTask(tasks, { timeoutMs: 120_000 })
+// Step 3: package the extension as a zip — depends on libs being built.
+console.log(chalk.bgBlue.white.bold(' ▸ build extension '))
+execSync('npm run zip', {
+	cwd: join(rootDir, 'packages/extension'),
+	stdio: 'inherit',
+})

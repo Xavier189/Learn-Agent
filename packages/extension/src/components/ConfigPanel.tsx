@@ -9,13 +9,14 @@ import {
 	Home,
 	Loader2,
 	Scale,
+	Sparkles,
 	UnfoldVertical,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { siGithub } from 'simple-icons'
 
 import { DEMO_BASE_URL, DEMO_MODEL, isTestingEndpoint } from '@/agent/constants'
-import type { ExtConfig, LanguagePreference } from '@/agent/useAgent'
+import type { AuthorLLMConfig, ExtConfig, LanguagePreference } from '@/agent/useAgent'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -42,6 +43,14 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 	const [disableNamedToolChoice, setDisableNamedToolChoice] = useState(
 		config?.disableNamedToolChoice ?? false
 	)
+	const [authorUseMain, setAuthorUseMain] = useState<boolean>(
+		config?.authorLlm?.useMainModel ?? true
+	)
+	const [authorBaseURL, setAuthorBaseURL] = useState<string>(config?.authorLlm?.baseURL ?? '')
+	const [authorModel, setAuthorModel] = useState<string>(config?.authorLlm?.model ?? '')
+	const [authorApiKey, setAuthorApiKey] = useState<string>(config?.authorLlm?.apiKey ?? '')
+	const [authorOpen, setAuthorOpen] = useState(false)
+	const [showAuthorApiKey, setShowAuthorApiKey] = useState(false)
 	const [advancedOpen, setAdvancedOpen] = useState(false)
 	const [saving, setSaving] = useState(false)
 	const [userAuthToken, setUserAuthToken] = useState('')
@@ -61,6 +70,10 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 		setExperimentalLlmsTxt(config?.experimentalLlmsTxt ?? false)
 		setExperimentalIncludeAllTabs(config?.experimentalIncludeAllTabs ?? false)
 		setDisableNamedToolChoice(config?.disableNamedToolChoice ?? false)
+		setAuthorUseMain(config?.authorLlm?.useMainModel ?? true)
+		setAuthorBaseURL(config?.authorLlm?.baseURL ?? '')
+		setAuthorModel(config?.authorLlm?.model ?? '')
+		setAuthorApiKey(config?.authorLlm?.apiKey ?? '')
 	}
 
 	// Poll for user auth token every second until found
@@ -98,6 +111,14 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 	const handleSave = async () => {
 		setSaving(true)
 		try {
+			const authorLlm: AuthorLLMConfig | undefined = authorUseMain
+				? { useMainModel: true }
+				: {
+						useMainModel: false,
+						baseURL: authorBaseURL.trim() || undefined,
+						model: authorModel.trim() || undefined,
+						apiKey: authorApiKey.trim() || undefined,
+					}
 			await onSave({
 				apiKey,
 				baseURL,
@@ -108,6 +129,7 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 				experimentalLlmsTxt,
 				experimentalIncludeAllTabs,
 				disableNamedToolChoice,
+				authorLlm,
 			})
 		} finally {
 			setSaving(false)
@@ -267,6 +289,84 @@ export function ConfigPanel({ config, onSave, onClose }: ConfigPanelProps) {
 					<option value="zh-CN">中文</option>
 				</select>
 			</div>
+
+			{/* Skill Author model */}
+			<button
+				type="button"
+				onClick={() => setAuthorOpen(!authorOpen)}
+				className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer mt-1 font-bold"
+			>
+				<Sparkles className="size-3" />
+				Skill 生成模型（可选）
+				{authorOpen ? <FoldVertical className="size-3" /> : <UnfoldVertical className="size-3" />}
+			</button>
+
+			{authorOpen && (
+				<div className="flex flex-col gap-3 border-l-2 border-muted pl-3">
+					<p className="text-[10px] text-muted-foreground leading-relaxed">
+						探索任务跑完后，自动用这个模型把录制轨迹合成为
+						SKILL.md。可以选一个比主模型更强（或更便宜）的模型。留空则沿用主模型配置。
+					</p>
+
+					<label className="flex items-center justify-between cursor-pointer">
+						<span className="text-xs text-muted-foreground">沿用主模型配置</span>
+						<Switch checked={authorUseMain} onCheckedChange={setAuthorUseMain} />
+					</label>
+
+					{!authorUseMain && (
+						<>
+							<div className="flex flex-col gap-1.5">
+								<label htmlFor="author-base-url" className="text-xs text-muted-foreground">
+									Author Base URL
+								</label>
+								<Input
+									id="author-base-url"
+									placeholder="留空沿用主模型"
+									value={authorBaseURL}
+									onChange={(e) => setAuthorBaseURL(e.target.value)}
+									className="text-xs h-8"
+								/>
+							</div>
+							<div className="flex flex-col gap-1.5">
+								<label htmlFor="author-model" className="text-xs text-muted-foreground">
+									Author Model
+								</label>
+								<Input
+									id="author-model"
+									placeholder="留空沿用主模型"
+									value={authorModel}
+									onChange={(e) => setAuthorModel(e.target.value)}
+									className="text-xs h-8"
+								/>
+							</div>
+							<div className="flex flex-col gap-1.5">
+								<label htmlFor="author-api-key" className="text-xs text-muted-foreground">
+									Author API Key
+								</label>
+								<div className="flex gap-2 items-center">
+									<Input
+										id="author-api-key"
+										type={showAuthorApiKey ? 'text' : 'password'}
+										placeholder="留空沿用主模型"
+										value={authorApiKey}
+										onChange={(e) => setAuthorApiKey(e.target.value)}
+										className="text-xs h-8"
+									/>
+									<Button
+										variant="outline"
+										size="icon"
+										className="h-8 w-8 shrink-0 cursor-pointer"
+										onClick={() => setShowAuthorApiKey(!showAuthorApiKey)}
+										aria-label={showAuthorApiKey ? '隐藏 API Key' : '显示 API Key'}
+									>
+										{showAuthorApiKey ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+									</Button>
+								</div>
+							</div>
+						</>
+					)}
+				</div>
+			)}
 
 			{/* Advanced Config */}
 			<button

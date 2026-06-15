@@ -6,15 +6,27 @@ const PREFIX = '[RemotePageController]'
 
 const debug = console.debug.bind(console, `\x1b[90m${PREFIX}\x1b[0m`)
 
-function sendMessage(message: {
-	type: 'PAGE_CONTROL'
-	action: string
-	targetTabId: number
-	payload?: any
-}): Promise<any> {
+function sendMessage(
+	message: {
+		type: 'PAGE_CONTROL'
+		action: string
+		targetTabId: number
+		payload?: any
+	},
+	retries = 3,
+	delayMs = 500
+): Promise<any> {
 	return chrome.runtime.sendMessage(message).catch((error) => {
+		const msg = error instanceof Error ? error.message : String(error)
+		// Content script not yet injected — retry after a short delay
+		if (retries > 0 && msg.includes('Receiving end does not exist')) {
+			debug(`Content script not ready, retrying (${retries} left)...`, message.action)
+			return new Promise((resolve) =>
+				setTimeout(() => resolve(sendMessage(message, retries - 1, delayMs)), delayMs)
+			)
+		}
 		console.error(PREFIX, message.action, error)
-		return null
+		return { success: false, message: msg }
 	})
 }
 
@@ -159,6 +171,46 @@ export class RemotePageController {
 
 	async findElementByLocators(...args: any[]): Promise<any> {
 		return this.remoteCallDomAction('find_element_by_locators', args)
+	}
+
+	async getBoundingBoxForIndex(...args: any[]): Promise<any> {
+		return this.remoteCallDomAction('get_bounding_box_for_index', args)
+	}
+
+	// --- Mask trajectory / macro / mode notifications ---
+	//
+	// These cross worlds via window CustomEvents inside the page. The sidepanel
+	// has no shared window, so it must hop through the bridge: sidepanel →
+	// background → content script → main world, where the dispatch happens
+	// next to the SimulatorMask listening for it.
+
+	async clearTrajectory(): Promise<void> {
+		if (!this.currentTabId || !isContentScriptAllowed(await this.getCurrentUrl())) return
+		await sendMessage({
+			type: 'PAGE_CONTROL',
+			action: 'clear_trajectory',
+			targetTabId: this.currentTabId,
+		})
+	}
+
+	async announceMacroBoundary(name: string, phase: 'begin' | 'end'): Promise<void> {
+		if (!this.currentTabId || !isContentScriptAllowed(await this.getCurrentUrl())) return
+		await sendMessage({
+			type: 'PAGE_CONTROL',
+			action: 'announce_macro_boundary',
+			targetTabId: this.currentTabId,
+			payload: [name, phase],
+		})
+	}
+
+	async setMaskMode(mode: 'agent' | 'explorer'): Promise<void> {
+		if (!this.currentTabId || !isContentScriptAllowed(await this.getCurrentUrl())) return
+		await sendMessage({
+			type: 'PAGE_CONTROL',
+			action: 'set_mask_mode',
+			targetTabId: this.currentTabId,
+			payload: [mode],
+		})
 	}
 
 	/** @note Managed by content script via storage polling. */

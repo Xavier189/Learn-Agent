@@ -1,13 +1,13 @@
-import { CornerUpLeft, Plus, Send, Trash2 } from 'lucide-react'
+import { CornerUpLeft, Send } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import {
-	DEFAULT_RECORDING_FORM,
+	DEFAULT_LEARNING_FORM,
+	type LearningTaskForm,
 	type LoginState,
-	type RecordingTaskForm,
 	serializeToMarkdown,
 	validateForm,
 } from '@/lib/recording-task'
@@ -27,16 +27,18 @@ const LOGIN_OPTIONS: { value: LoginState; label: string }[] = [
 ]
 
 export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSetupProps) {
-	const [form, setForm] = useState<RecordingTaskForm>(DEFAULT_RECORDING_FORM)
+	const [form, setForm] = useState<LearningTaskForm>(DEFAULT_LEARNING_FORM)
 	const [loaded, setLoaded] = useState(false)
 	const [previewOpen, setPreviewOpen] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 
 	useEffect(() => {
 		chrome.storage.local.get(STORAGE_KEY).then((result) => {
-			const saved = result[STORAGE_KEY] as RecordingTaskForm | undefined
+			const saved = result[STORAGE_KEY] as Partial<LearningTaskForm> | undefined
 			if (saved) {
-				setForm({ ...DEFAULT_RECORDING_FORM, ...saved })
+				// Merge with defaults so older saved forms (with deleted fields)
+				// don't blow up — extra fields are simply ignored on read.
+				setForm({ ...DEFAULT_LEARNING_FORM, ...saved })
 			}
 			setLoaded(true)
 		})
@@ -50,7 +52,7 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 		return () => clearTimeout(t)
 	}, [form, loaded])
 
-	const update = <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => {
+	const update = <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => {
 		setForm((prev) => ({ ...prev, [key]: value }))
 	}
 
@@ -70,7 +72,7 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 		<div className="flex flex-col h-screen bg-background">
 			<header className="flex items-center justify-between border-b px-3 py-2">
 				<div className="flex items-center gap-2">
-					<span className="text-sm font-medium">📋 录制任务表单</span>
+					<span className="text-sm font-medium">🧠 智能学习配置</span>
 				</div>
 				<div className="flex items-center gap-1">
 					{headerExtras}
@@ -81,7 +83,7 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 							onClick={onCancel}
 							aria-label="Back"
 							className="cursor-pointer"
-							title="退出 Explorer 模式"
+							title="退出智能学习模式"
 						>
 							<CornerUpLeft className="size-3.5" />
 						</Button>
@@ -90,11 +92,13 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 			</header>
 
 			<div className="flex-1 overflow-y-auto p-3 space-y-4">
+				<div className="rounded-md border-l-2 border-primary bg-primary/5 px-3 py-2 text-[11px] text-muted-foreground">
+					Agent 将自主探索这个业务系统，识别可复用的业务工具并生成长期可用的工具集。
+					遇到不确定时它会主动询问你的意见。
+				</div>
 				<SystemSection form={form} update={update} />
 				<GoalSection form={form} update={update} />
 				<WorkflowSection form={form} update={update} />
-				<KnownElementsSection form={form} update={update} />
-				<StatesSection form={form} update={update} />
 				<SafetySection form={form} update={update} />
 				<CompletionSection form={form} update={update} />
 
@@ -104,7 +108,7 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 					onToggle={(e) => setPreviewOpen((e.target as HTMLDetailsElement).open)}
 				>
 					<summary className="text-xs text-muted-foreground cursor-pointer select-none">
-						预览生成的 markdown
+						预览：将发送给 agent 的指令
 					</summary>
 					<pre className="mt-2 text-[10px] font-mono whitespace-pre-wrap break-all text-muted-foreground max-h-60 overflow-auto">
 						{markdownPreview}
@@ -120,7 +124,7 @@ export function RecordingSetup({ onSubmit, onCancel, headerExtras }: RecordingSe
 				)}
 				<Button onClick={handleSubmit} className="w-full h-9 text-xs cursor-pointer">
 					<Send className="size-3" />
-					开始录制
+					启动智能学习
 				</Button>
 			</footer>
 		</div>
@@ -133,10 +137,10 @@ function SystemSection({
 	form,
 	update,
 }: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
+	form: LearningTaskForm
+	update: <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => void
 }) {
-	const set = (patch: Partial<RecordingTaskForm['system']>) =>
+	const set = (patch: Partial<LearningTaskForm['system']>) =>
 		update('system', { ...form.system, ...patch })
 	return (
 		<Section title="系统" hint="告诉 agent 当前在哪个网站、是否已登录">
@@ -176,29 +180,24 @@ function SystemSection({
 	)
 }
 
-// ---------- Section: 录制目标 ----------
+// ---------- Section: 学习目标 ----------
 
 function GoalSection({
 	form,
 	update,
 }: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
+	form: LearningTaskForm
+	update: <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => void
 }) {
-	const set = (patch: Partial<RecordingTaskForm['goal']>) =>
+	const set = (patch: Partial<LearningTaskForm['goal']>) =>
 		update('goal', { ...form.goal, ...patch })
 
-	const updateMacro = (idx: number, patch: Partial<{ name: string; description: string }>) => {
-		const next = form.goal.macros.slice()
-		next[idx] = { ...next[idx], ...patch }
-		set({ macros: next })
-	}
-	const addMacro = () => set({ macros: [...form.goal.macros, { name: '', description: '' }] })
-	const removeMacro = (idx: number) => set({ macros: form.goal.macros.filter((_, i) => i !== idx) })
-
 	return (
-		<Section title="录制目标" hint="本次要覆盖的业务范围 + 期望产出的 macro 列表">
-			<Field label="一句话描述">
+		<Section
+			title="学习目标"
+			hint="一句话描述本次要覆盖的业务范围。Agent 会自主识别可复用的业务工具"
+		>
+			<Field label="学习范围">
 				<Textarea
 					placeholder="如：覆盖坐席从'置忙'到'话后保存'的完整闭环"
 					value={form.goal.summary}
@@ -206,46 +205,6 @@ function GoalSection({
 					rows={2}
 					className="text-xs"
 				/>
-			</Field>
-			<Field label="期望产出的 macro" hint="snake_case 命名 + 一句话用途。留空则由 agent 自主拆分">
-				<div className="flex flex-col gap-2">
-					{form.goal.macros.map((m, idx) => (
-						<div key={idx} className="flex gap-1.5 items-start">
-							<Input
-								placeholder="macro_name"
-								value={m.name}
-								onChange={(e) => updateMacro(idx, { name: e.target.value })}
-								className="text-xs h-8 flex-1 font-mono"
-							/>
-							<Input
-								placeholder="一句话描述"
-								value={m.description}
-								onChange={(e) => updateMacro(idx, { description: e.target.value })}
-								className="text-xs h-8 flex-[2]"
-							/>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								onClick={() => removeMacro(idx)}
-								aria-label="Remove macro"
-								className="cursor-pointer shrink-0"
-							>
-								<Trash2 className="size-3" />
-							</Button>
-						</div>
-					))}
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={addMacro}
-						className="h-7 text-xs cursor-pointer"
-					>
-						<Plus className="size-3" />
-						添加 macro
-					</Button>
-				</div>
 			</Field>
 		</Section>
 	)
@@ -257,10 +216,10 @@ function WorkflowSection({
 	form,
 	update,
 }: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
+	form: LearningTaskForm
+	update: <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => void
 }) {
-	const set = (patch: Partial<RecordingTaskForm['workflow']>) =>
+	const set = (patch: Partial<LearningTaskForm['workflow']>) =>
 		update('workflow', { ...form.workflow, ...patch })
 	return (
 		<Section title="流程" hint="按顺序写出步骤；每行一步">
@@ -275,115 +234,11 @@ function WorkflowSection({
 			</Field>
 			<Field label="异常分支" hint="可选，描述何时触发与如何处理">
 				<Textarea
-					placeholder={
-						'- 任务下拉没有 option：snapshot_state("no_more_tasks") 后 done\n- 长时间无变化：ask_user'
-					}
+					placeholder={'- 任务下拉没有 option：直接 done\n- 长时间无变化：ask_user'}
 					value={form.workflow.exceptions}
 					onChange={(e) => set({ exceptions: e.target.value })}
 					rows={3}
 					className="text-xs"
-				/>
-			</Field>
-		</Section>
-	)
-}
-
-// ---------- Section: 已验证的页面元素 ----------
-
-function KnownElementsSection({
-	form,
-	update,
-}: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
-}) {
-	const updateItem = (idx: number, patch: Partial<{ name: string; locator: string }>) => {
-		const next = form.knownElements.slice()
-		next[idx] = { ...next[idx], ...patch }
-		update('knownElements', next)
-	}
-	const addItem = () => update('knownElements', [...form.knownElements, { name: '', locator: '' }])
-	const removeItem = (idx: number) =>
-		update(
-			'knownElements',
-			form.knownElements.filter((_, i) => i !== idx)
-		)
-
-	return (
-		<Section title="已验证的页面元素" hint="可选。给 agent 准确的 xpath / css / 文本锚点，省掉试错">
-			<div className="flex flex-col gap-2">
-				{form.knownElements.map((e, idx) => (
-					<div key={idx} className="flex flex-col gap-1.5 border rounded-md p-2">
-						<div className="flex gap-1.5 items-center">
-							<Input
-								placeholder="元素名（如：拨号按钮）"
-								value={e.name}
-								onChange={(ev) => updateItem(idx, { name: ev.target.value })}
-								className="text-xs h-7 flex-1"
-							/>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								onClick={() => removeItem(idx)}
-								aria-label="Remove element"
-								className="cursor-pointer shrink-0 size-7"
-							>
-								<Trash2 className="size-3" />
-							</Button>
-						</div>
-						<Textarea
-							placeholder="xpath / css / 文本锚点"
-							value={e.locator}
-							onChange={(ev) => updateItem(idx, { locator: ev.target.value })}
-							rows={2}
-							className="text-[11px] font-mono"
-						/>
-					</div>
-				))}
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={addItem}
-					className="h-7 text-xs cursor-pointer"
-				>
-					<Plus className="size-3" />
-					添加元素
-				</Button>
-			</div>
-		</Section>
-	)
-}
-
-// ---------- Section: 业务状态 ----------
-
-function StatesSection({
-	form,
-	update,
-}: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
-}) {
-	const set = (patch: Partial<RecordingTaskForm['states']>) =>
-		update('states', { ...form.states, ...patch })
-	return (
-		<Section title="业务状态" hint="可选。snake_case 状态名 + 变迁路径">
-			<Field label="状态列表" hint="逗号或空格分隔">
-				<Textarea
-					placeholder="offline, busy, detail_loaded, dial_ready, postcall"
-					value={form.states.list}
-					onChange={(e) => set({ list: e.target.value })}
-					rows={2}
-					className="text-xs font-mono"
-				/>
-			</Field>
-			<Field label="状态变迁路径">
-				<Input
-					placeholder="offline → busy → detail_loaded → dial_ready → postcall"
-					value={form.states.transitions}
-					onChange={(e) => set({ transitions: e.target.value })}
-					className="text-xs h-8 font-mono"
 				/>
 			</Field>
 		</Section>
@@ -396,10 +251,10 @@ function SafetySection({
 	form,
 	update,
 }: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
+	form: LearningTaskForm
+	update: <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => void
 }) {
-	const set = (patch: Partial<RecordingTaskForm['safety']>) =>
+	const set = (patch: Partial<LearningTaskForm['safety']>) =>
 		update('safety', { ...form.safety, ...patch })
 	return (
 		<Section title="安全约束" hint="强烈建议填，否则 agent 默认会真执行（可能污染数据）">
@@ -412,7 +267,7 @@ function SafetySection({
 					className="text-xs"
 				/>
 			</Field>
-			<Field label="⚠️ 仅录制 locator，不要真执行">
+			<Field label="⚠️ 仅记录 locator，不要真执行">
 				<Textarea
 					placeholder={'- 拨号按钮（会真打电话！）\n- 保存按钮（会真提交）'}
 					value={form.safety.recordOnly}
@@ -440,16 +295,16 @@ function CompletionSection({
 	form,
 	update,
 }: {
-	form: RecordingTaskForm
-	update: <K extends keyof RecordingTaskForm>(key: K, value: RecordingTaskForm[K]) => void
+	form: LearningTaskForm
+	update: <K extends keyof LearningTaskForm>(key: K, value: LearningTaskForm[K]) => void
 }) {
-	const set = (patch: Partial<RecordingTaskForm['completion']>) =>
+	const set = (patch: Partial<LearningTaskForm['completion']>) =>
 		update('completion', { ...form.completion, ...patch })
 	return (
 		<Section title="完成标准" hint="什么时候应该结束录制">
 			<Field label="完成条件">
 				<Textarea
-					placeholder="如：当上面 4 个 macro 都已 begin/end 后，调用 done"
+					placeholder="如：覆盖了上面流程的所有步骤后，调用 done"
 					value={form.completion.condition}
 					onChange={(e) => set({ condition: e.target.value })}
 					rows={2}

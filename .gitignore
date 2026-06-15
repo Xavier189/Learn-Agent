@@ -40,3 +40,9 @@ package.json.bak
 .claude
 .cursor
 .gemini
+
+# temp / generated
+temp-*
+skills/*.zip
+screen_shots
+*.stackdump

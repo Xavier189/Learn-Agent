@@ -692,6 +692,56 @@ export default (
 	}
 
 	/**
+	 * Detects Vue / React framework-compiled icon buttons.
+	 *
+	 * Pattern: `<i title="…" data-v-xxxx … class="…">` where the click handler
+	 * is bound via framework event delegation, so neither inline `onclick` nor
+	 * `getEventListeners` will detect it. Anchoring on `<i>` + non-empty
+	 * `title` + a framework scoping attribute keeps the false-positive rate
+	 * low compared to a plain `<i title class>` rule, since decorative icons
+	 * typically lack `data-v-*` / `data-react*`.
+	 */
+	function isFrameworkIconButton(element) {
+		if (!element || element.nodeType !== Node.ELEMENT_NODE) return false
+		if (element.tagName.toLowerCase() !== 'i') return false
+		if (!element.hasAttribute('title')) return false
+		if ((element.getAttribute('title') || '').trim().length === 0) return false
+		const attrs = element.attributes
+		for (let i = 0; i < attrs.length; i++) {
+			const attrName = attrs[i].name
+			if (
+				attrName.startsWith('data-v-') ||
+				attrName.startsWith('data-react') ||
+				attrName === 'data-reactid' ||
+				attrName === 'data-reactroot'
+			) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/**
+	 * Loose visibility check for framework icon buttons.
+	 *
+	 * CRM list rows commonly use `tr:hover .actions { visibility: visible }`
+	 * to reveal row-action icons only on hover. With no hover, the icons
+	 * inherit `visibility: hidden` from the row, which makes the strict
+	 * `isElementVisible` reject them — and the LLM never gets to see them.
+	 *
+	 * This relaxed path keeps `display: none` elements out (they have no
+	 * layout and aren't reachable) but lets `visibility: hidden` icons
+	 * through as long as they have layout. The click action handles the
+	 * "actually invoke the hidden element" side separately.
+	 */
+	function isFrameworkIconLayoutVisible(element) {
+		if (!isFrameworkIconButton(element)) return false
+		const style = getCachedComputedStyle(element)
+		if (style?.display === 'none') return false
+		return element.offsetWidth > 0 && element.offsetHeight > 0
+	}
+
+	/**
 	 * Checks if an element is interactive.
 	 *
 	 * lots of comments, and uncommented code - to show the logic of what we already tried
@@ -869,6 +919,11 @@ export default (
 				element.getAttribute('data-toggle') === 'dropdown' ||
 				element.getAttribute('aria-haspopup') === 'true')
 		) {
+			return true
+		}
+
+		// Vue / React framework-compiled icon buttons.
+		if (isFrameworkIconButton(element)) {
 			return true
 		}
 
@@ -1204,7 +1259,15 @@ export default (
 			element.hasAttribute('data-action') ||
 			element.getAttribute('contenteditable') === 'true'
 
-		return hasQuickInteractiveAttr
+		if (hasQuickInteractiveAttr) return true
+
+		// Mirror the framework-icon heuristic from isInteractiveElement so
+		// `<i title="…" data-v-…>` candidates have their attributes harvested
+		// for dehydrated output. Without this branch the candidate path skips
+		// them and the LLM only sees `[N]<i></i>`.
+		if (isFrameworkIconButton(element)) return true
+
+		return false
 	}
 
 	// --- Define constants for distinct interaction check ---
@@ -1434,7 +1497,11 @@ export default (
 			shouldHighlight = true
 		} else {
 			// Parent *was* highlighted. Only highlight this node if it represents a distinct interaction.
-			if (isElementDistinctInteraction(node)) {
+			const isIconButton = isFrameworkIconButton(node) || isFrameworkIconLayoutVisible(node)
+			const role = node.getAttribute?.('role')
+			const isMenuContainer = role === 'menu' || role === 'menubar' || role === 'listbox'
+
+			if (isIconButton || isMenuContainer || isElementDistinctInteraction(node)) {
 				shouldHighlight = true
 			} else {
 				// console.log(`Skipping highlight for ${nodeData.tagName} (parent highlighted)`);
@@ -1639,7 +1706,11 @@ export default (
 		let nodeWasHighlighted = false
 		// Perform visibility, interactivity, and highlighting checks
 		if (node.nodeType === Node.ELEMENT_NODE) {
-			nodeData.isVisible = isElementVisible(node) // isElementVisible uses offsetWidth/Height, which is fine
+			// Frame icons may inherit `visibility: hidden` from a hover-revealed
+			// row; treat the layout-only visibility as good enough so the LLM
+			// can still discover them. The click action unhides them on demand.
+			const iconLayoutVisible = isFrameworkIconLayoutVisible(node)
+			nodeData.isVisible = isElementVisible(node) || iconLayoutVisible
 			if (nodeData.isVisible) {
 				nodeData.isTopElement = isTopElement(node)
 
@@ -1647,7 +1718,16 @@ export default (
 				const role = node.getAttribute('role')
 				const isMenuContainer = role === 'menu' || role === 'menubar' || role === 'listbox'
 
-				if (nodeData.isTopElement || isMenuContainer) {
+				// Framework-compiled icon buttons (e.g. `<i title="…" data-v-…>`)
+				// often lose the `isTopElement` check because sibling overlays
+				// or pseudo-elements take the hit-test point — and hover-only
+				// rows fail it because `visibility: hidden` blocks hit-testing.
+				// Treat them like menu containers — they're a known interactive
+				// shape, so we bypass the topmost gate to make sure they get a
+				// highlight.
+				const isIconButton = iconLayoutVisible || isFrameworkIconButton(node)
+
+				if (nodeData.isTopElement || isMenuContainer || isIconButton) {
 					nodeData.isInteractive = isInteractiveElement(node)
 					// Call the dedicated highlighting function
 					nodeWasHighlighted = handleHighlighting(nodeData, node, parentIframe, isParentHighlighted)

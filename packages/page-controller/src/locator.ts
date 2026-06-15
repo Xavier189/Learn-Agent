@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Stable locator extraction and resolution.
  *
  * PageAgent identifies elements by highlightIndex, which is re-assigned every

@@ -5,38 +5,23 @@
     "type": "module",
     "workspaces": [
         "packages/page-controller",
-        "packages/ui",
         "packages/llms",
         "packages/core",
         "packages/toolset",
+        "packages/skills",
         "packages/explorer",
-        "packages/page-agent",
         "packages/mcp",
-        "packages/extension",
-        "packages/website"
+        "packages/extension"
     ],
-    "description": "AI-powered UI agent for web applications",
-    "author": "Simon<gaomeng1900>",
+    "description": "Browser extension that turns business web apps into agent-friendly toolsets via autonomous learning.",
     "license": "MIT",
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/alibaba/page-agent.git"
-    },
-    "homepage": "https://alibaba.github.io/page-agent/",
     "engines": {
         "node": "^22.13.0 || >=24",
         "npm": "^11.6.3"
     },
     "scripts": {
-        "start": "npm run dev --workspace=@page-agent/website",
-        "dev:ext": "npm run dev -w @page-agent/ext",
-        "dev:demo": "npm run dev:demo --workspace=page-agent",
+        "dev": "npm run dev -w @page-agent/ext",
         "build": "node scripts/build.js",
-        "build:libs": "node scripts/build-libs.js",
-        "build:website": "npm run build:website --workspace=@page-agent/website",
-        "build:ext": "npm run zip -w @page-agent/ext",
-        "version": "node scripts/sync-version.js",
-        "postpublish": "npm run postpublish --workspaces --if-present",
         "typecheck": "tsc --noEmit -p tsconfig.typecheck.json && tsc --noEmit -p packages/extension/tsconfig.json",
         "lint": "eslint .",
         "ci": "node scripts/ci.js",
@@ -48,7 +33,6 @@
         "@commitlint/config-conventional": "^20.5.0",
         "@eslint-react/eslint-plugin": "^4.2.3",
         "@eslint/js": "^10.0.1",
-        "@microsoft/api-extractor": "^7.58.7",
         "@tailwindcss/vite": "^4.2.4",
         "@trivago/prettier-plugin-sort-imports": "^6.0.2",
         "@types/node": "^25.6.0",

@@ -1,7 +1,3 @@
-/**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- */
 import type { InteractiveElementDomNode } from './dom/dom_tree/type'
 import {
 	clickPointer,
@@ -55,6 +51,45 @@ function blurLastClickedElement() {
 }
 
 /**
+ * Force-reveal an element (and ancestors) when the surrounding row uses
+ * `tr:hover .actions { visibility: visible }` to gate row-action icons.
+ *
+ * `visibility: hidden` blocks hit-testing and pointer events, so without
+ * an unhide pass `elementFromPoint` returns null and the click silently
+ * targets the wrong element. CSS allows a child to override an ancestor's
+ * `visibility: hidden` with `visibility: visible`, so we walk up to the
+ * nearest visible ancestor and force-set every hidden node along the way.
+ *
+ * Returns a restore callback. Always invoke it in a `finally` so we don't
+ * leave the page mutated when the click throws.
+ */
+function unhideForClick(element: HTMLElement): () => void {
+	const restores: (() => void)[] = []
+	let cur: HTMLElement | null = element
+	while (cur) {
+		const style = cur.ownerDocument.defaultView?.getComputedStyle(cur)
+		if (!style) break
+		if (style.visibility === 'hidden') {
+			const prev = cur.style.visibility
+			const prevPriority = cur.style.getPropertyPriority('visibility')
+			cur.style.setProperty('visibility', 'visible', 'important')
+			const node = cur
+			restores.push(() => {
+				if (prev) {
+					node.style.setProperty('visibility', prev, prevPriority)
+				} else {
+					node.style.removeProperty('visibility')
+				}
+			})
+		}
+		cur = cur.parentElement
+	}
+	return () => {
+		for (const r of restores) r()
+	}
+}
+
+/**
  * Simulate a full click following W3C Pointer Events + UI Events spec order:
  * pointerover/enter → mouseover/enter → pointerdown → mousedown → [focus] →
  * pointerup → mouseup → click
@@ -70,59 +105,64 @@ export async function clickElement(element: HTMLElement) {
 	const frame = element.ownerDocument.defaultView?.frameElement
 	if (frame) await scrollIntoViewIfNeeded(frame)
 
-	const rect = element.getBoundingClientRect()
-	const x = rect.left + rect.width / 2
-	const y = rect.top + rect.height / 2
+	const restoreVisibility = unhideForClick(element)
+	try {
+		const rect = element.getBoundingClientRect()
+		const x = rect.left + rect.width / 2
+		const y = rect.top + rect.height / 2
 
-	await movePointerToElement(element, x, y)
-	await clickPointer()
+		await movePointerToElement(element, x, y)
+		await clickPointer()
 
-	await waitFor(0.1)
+		await waitFor(0.1)
 
-	// Hit-test to find the deepest element at click coordinates, matching
-	// real browser behavior where events target the innermost element.
-	// @note This may hit a element in the blacklist
-	// TODO: This is a temporary workaround. Should have been handled during dom extraction.
-	const doc = element.ownerDocument
-	await enablePassThrough()
-	const hitTarget = doc.elementFromPoint(x, y)
-	await disablePassThrough()
-	const target =
-		hitTarget instanceof HTMLElement && element.contains(hitTarget) ? hitTarget : element
+		// Hit-test to find the deepest element at click coordinates, matching
+		// real browser behavior where events target the innermost element.
+		// @note This may hit a element in the blacklist
+		// TODO: This is a temporary workaround. Should have been handled during dom extraction.
+		const doc = element.ownerDocument
+		await enablePassThrough()
+		const hitTarget = doc.elementFromPoint(x, y)
+		await disablePassThrough()
+		const target =
+			hitTarget instanceof HTMLElement && element.contains(hitTarget) ? hitTarget : element
 
-	const pointerOpts = {
-		bubbles: true,
-		cancelable: true,
-		clientX: x,
-		clientY: y,
-		pointerType: 'mouse',
+		const pointerOpts = {
+			bubbles: true,
+			cancelable: true,
+			clientX: x,
+			clientY: y,
+			pointerType: 'mouse',
+		}
+		const mouseOpts = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }
+
+		// Hover — pointer events first, then mouse events (spec order)
+		target.dispatchEvent(new PointerEvent('pointerover', pointerOpts))
+		target.dispatchEvent(new PointerEvent('pointerenter', { ...pointerOpts, bubbles: false }))
+		target.dispatchEvent(new MouseEvent('mouseover', mouseOpts))
+		target.dispatchEvent(new MouseEvent('mouseenter', { ...mouseOpts, bubbles: false }))
+
+		// Press
+		target.dispatchEvent(new PointerEvent('pointerdown', pointerOpts))
+		target.dispatchEvent(new MouseEvent('mousedown', mouseOpts))
+
+		// Focus is not part of the standard pointer/mouse event sequence
+		// "undefined and varies between user agents".
+		// We focus the original element (nearest focusable ancestor), not the hit-test target, matching browser behavior.
+		element.focus({ preventScroll: true })
+
+		// Release
+		target.dispatchEvent(new PointerEvent('pointerup', pointerOpts))
+		target.dispatchEvent(new MouseEvent('mouseup', mouseOpts))
+
+		// Click — activation behavior (navigation, form submit, etc.) triggers
+		// via bubbling from target up to the interactive ancestor.
+		target.click()
+
+		await waitFor(0.2)
+	} finally {
+		restoreVisibility()
 	}
-	const mouseOpts = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }
-
-	// Hover — pointer events first, then mouse events (spec order)
-	target.dispatchEvent(new PointerEvent('pointerover', pointerOpts))
-	target.dispatchEvent(new PointerEvent('pointerenter', { ...pointerOpts, bubbles: false }))
-	target.dispatchEvent(new MouseEvent('mouseover', mouseOpts))
-	target.dispatchEvent(new MouseEvent('mouseenter', { ...mouseOpts, bubbles: false }))
-
-	// Press
-	target.dispatchEvent(new PointerEvent('pointerdown', pointerOpts))
-	target.dispatchEvent(new MouseEvent('mousedown', mouseOpts))
-
-	// Focus is not part of the standard pointer/mouse event sequence
-	// "undefined and varies between user agents".
-	// We focus the original element (nearest focusable ancestor), not the hit-test target, matching browser behavior.
-	element.focus({ preventScroll: true })
-
-	// Release
-	target.dispatchEvent(new PointerEvent('pointerup', pointerOpts))
-	target.dispatchEvent(new MouseEvent('mouseup', mouseOpts))
-
-	// Click — activation behavior (navigation, form submit, etc.) triggers
-	// via bubbling from target up to the interactive ancestor.
-	target.click()
-
-	await waitFor(0.2)
 }
 
 /**

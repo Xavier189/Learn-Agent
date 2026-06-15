@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Recorder — accumulates the Explorer agent's actions into a ToolSetManifest.
  *
  * Lifecycle:
@@ -15,13 +12,14 @@
  *   4. `buildManifest()` freezes the current state and produces a manifest
  *      ready to be validated, serialised, or handed to the Executor.
  */
-import type {
-	AtomAction,
-	AtomTool,
-	Locator,
-	MacroStep,
-	MacroTool,
-	ToolSetManifest,
+import {
+	type AtomAction,
+	type AtomTool,
+	type Locator,
+	type MacroStep,
+	type MacroTool,
+	type ToolSetManifest,
+	reconcileAtomNames,
 } from '@page-agent/toolset'
 
 /**
@@ -43,6 +41,14 @@ export interface RecordedAtom {
 	timestamp: number
 	/** id of the macro in progress when this atom was recorded, if any */
 	macroId?: string
+	/**
+	 * Element bounding box at record time, in viewport coordinates.
+	 * Used purely for trajectory visualisation in the main-world mask —
+	 * deliberately NOT exported to the manifest because the coordinates
+	 * lose meaning once the page has scrolled, resized, or laid out
+	 * differently on replay.
+	 */
+	bbox?: { x: number; y: number; width: number; height: number }
 	/** If the explorer has annotated this atom, the final values go here */
 	annotation?: {
 		name?: string
@@ -181,11 +187,20 @@ export class Recorder {
 	 * Atoms without an explicit annotation get a provisional name derived
 	 * from their action + element text. The explorer agent (or a human)
 	 * should refine these before publishing.
+	 *
+	 * Duplicate atom names are reconciled via the shared `reconcileAtomNames`
+	 * so the manifest always passes `parseManifest`'s uniqueness check. Two
+	 * recordings with the same name:
+	 *   - same locator signature → collapsed into a single atom (the agent
+	 *     re-annotated the same button; we keep one tool)
+	 *   - different locators → suffixed `_2`, `_3`, … so each physical
+	 *     element retains its own entry. Macro steps are rewritten to
+	 *     reference the surviving / suffixed names.
 	 */
 	buildManifest(version = '0.1.0'): ToolSetManifest {
-		const atomTools: AtomTool[] = this.atoms.map((a, idx) => {
+		const inputs = this.atoms.map((a, idx) => {
 			const fallbackName = provisionalAtomName(a, idx)
-			return {
+			const tool: AtomTool = {
 				name: a.annotation?.name ?? fallbackName,
 				description:
 					a.annotation?.description ??
@@ -196,38 +211,32 @@ export class Recorder {
 				preconditions: a.annotation?.preconditions,
 				expectedEffect: a.annotation?.expectedEffect,
 			}
+			return { id: a.id, tool }
 		})
 
-		// Build a name index so macros can reference their atoms
-		const atomIdToName = new Map<string, string>()
-		this.atoms.forEach((a, idx) => {
-			atomIdToName.set(a.id, atomTools[idx].name)
-		})
-
-		const macroTools: MacroTool[] = this.macros
+		// Provisional macros where each step references an atom by its
+		// recorded id. `reconcileAtomNames` will rewrite those ids to the
+		// final atom names (post collapse / suffix).
+		const provisionalMacros: MacroTool[] = this.macros
 			.filter((m) => m.closed && m.atomIds.length > 0)
-			.map((m) => {
-				const steps: MacroStep[] = m.atomIds
-					.map((id) => atomIdToName.get(id))
-					.filter((name): name is string => !!name)
-					.map((name) => ({ kind: 'atom' as const, atom: name }))
-				return {
-					name: m.name,
-					description: m.description,
-					params: m.paramsSchema,
-					steps,
-					preconditions: m.preconditions,
-					expectedEffect: m.expectedEffect,
-				}
-			})
+			.map((m) => ({
+				name: m.name,
+				description: m.description,
+				params: m.paramsSchema,
+				steps: m.atomIds.map((id): MacroStep => ({ kind: 'atom', atom: id })),
+				preconditions: m.preconditions,
+				expectedEffect: m.expectedEffect,
+			}))
+
+		const reconciled = reconcileAtomNames(inputs, provisionalMacros)
 
 		return {
 			site: this.site,
 			version,
 			description: this.description,
 			states: Array.from(this.states),
-			atoms: atomTools,
-			macros: macroTools,
+			atoms: reconciled.atoms,
+			macros: reconciled.macros,
 			createdAt: new Date().toISOString(),
 		}
 	}

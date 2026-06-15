@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Explorer-mode tools.
  *
  * These tools override PageAgent's built-in click/input/select so that every
@@ -31,6 +28,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 			}),
 			execute: async function (this: PageAgentCore, input) {
 				const locators = await safeGetLocators(this, input.index)
+				const bbox = await safeGetBoundingBox(this, input.index)
 				const elemText = getElementText(this, input.index)
 				const result = await this.pageController.clickElement(input.index)
 				if (result.success && locators.length > 0) {
@@ -38,6 +36,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 						action: 'click',
 						locators,
 						elementText: elemText,
+						bbox: bbox ?? undefined,
 					})
 				}
 				return result.message
@@ -52,6 +51,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 			}),
 			execute: async function (this: PageAgentCore, input) {
 				const locators = await safeGetLocators(this, input.index)
+				const bbox = await safeGetBoundingBox(this, input.index)
 				const elemText = getElementText(this, input.index)
 				const result = await this.pageController.inputText(input.index, input.text)
 				if (result.success && locators.length > 0) {
@@ -60,6 +60,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 						locators,
 						elementText: elemText,
 						params: { text: input.text },
+						bbox: bbox ?? undefined,
 					})
 				}
 				return result.message
@@ -74,6 +75,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 			}),
 			execute: async function (this: PageAgentCore, input) {
 				const locators = await safeGetLocators(this, input.index)
+				const bbox = await safeGetBoundingBox(this, input.index)
 				const elemText = getElementText(this, input.index)
 				const result = await this.pageController.selectOption(input.index, input.text)
 				if (result.success && locators.length > 0) {
@@ -82,6 +84,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 						locators,
 						elementText: elemText,
 						params: { text: input.text },
+						bbox: bbox ?? undefined,
 					})
 				}
 				return result.message
@@ -168,10 +171,12 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 			},
 		}),
 
-		// Ask_user stays useful but we narrow its description
+		// Ask_user is a first-class tool in learning mode — the prompt
+		// actively encourages the agent to lean on the human supervisor
+		// rather than guessing through ambiguity.
 		ask_user: tool({
 			description:
-				'Ask the human driver for guidance during exploration. Use when the next step is ambiguous — e.g. which dropdown option to try, whether a state is what they wanted, or what to call a macro.',
+				"Ask the human supervisor for guidance. Use PROACTIVELY whenever you are stuck, the supervisor's intent is ambiguous, an action looks risky/destructive (e.g. real send / real save / real call), an unexpected modal/captcha/login appears, or you want a sanity check before calling done. Asking once is cheaper than recording a wrong macro and pruning it later.",
 			inputSchema: z.object({
 				question: z.string(),
 			}),
@@ -180,7 +185,7 @@ export function buildExplorerTools(recorder: Recorder): Record<string, PageAgent
 					throw new Error('ask_user tool requires onAskUser callback to be set')
 				}
 				const answer = await this.onAskUser(input.question)
-				return `User answered: ${answer}`
+				return `Supervisor answered: ${answer}`
 			},
 		}),
 	}
@@ -193,6 +198,23 @@ async function safeGetLocators(agent: PageAgentCore, index: number): Promise<Loc
 	} catch (err) {
 		console.warn('[explorer] failed to extract locators', err)
 		return []
+	}
+}
+
+/**
+ * Best-effort bbox capture for trajectory visualisation. The recorder treats
+ * bbox as optional and the visual layer falls back gracefully, so any failure
+ * here is surfaced as a console warning rather than allowed to abort recording.
+ */
+async function safeGetBoundingBox(
+	agent: PageAgentCore,
+	index: number
+): Promise<{ x: number; y: number; width: number; height: number } | null> {
+	try {
+		return await agent.pageController.getBoundingBoxForIndex(index)
+	} catch (err) {
+		console.warn('[explorer] failed to capture bbox', err)
+		return null
 	}
 }
 

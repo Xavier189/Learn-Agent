@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { defineConfig } from 'wxt'
 
 const chromeProfile = '.wxt/chrome-data'
@@ -21,6 +22,8 @@ export default defineConfig({
 		define: {
 			__VERSION__: JSON.stringify(pkg.version),
 		},
+		envPrefix: ['LLM_', 'JD_YXKA_', 'CLOURGE_'],
+		envDir: resolve('..', '..'),
 		optimizeDeps: {
 			force: true,
 		},

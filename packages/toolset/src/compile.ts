@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Manifest compiler — turns a ToolSetManifest into a live tool set that
  * PageAgentCore can execute.
  *

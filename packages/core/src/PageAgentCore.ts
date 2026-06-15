@@ -1,8 +1,3 @@
-/**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * Copyright (C) 2026 SimonLuvRamen
- * All rights reserved.
- */
 import { InvokeError, LLM, type Tool } from '@page-agent/llms'
 import type { BrowserState, PageController } from '@page-agent/page-controller'
 import chalk from 'chalk'

@@ -130,6 +130,27 @@ export function initPageController() {
 
 		if (action === 'get_my_tab_id') return // handled above
 
+		// Handle highlight visibility directly (don't forward to main world)
+		if (action === 'hide_highlights') {
+			const container = document.getElementById('playwright-highlight-container')
+			if (container) container.style.display = 'none'
+			document.querySelectorAll('[data-page-agent-ignore]').forEach((el) => {
+				;(el as HTMLElement).style.display = 'none'
+			})
+			sendResponse({ success: true })
+			return true
+		}
+
+		if (action === 'show_highlights') {
+			const container = document.getElementById('playwright-highlight-container')
+			if (container) container.style.display = ''
+			document.querySelectorAll('[data-page-agent-ignore]').forEach((el) => {
+				;(el as HTMLElement).style.display = ''
+			})
+			sendResponse({ success: true })
+			return true
+		}
+
 		// Forward to main world
 		sendToMainWorld(action, payload || [])
 			.then((result: any) => sendResponse(result))

@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Explorer — a thin wrapper that configures PageAgentCore for recording mode
  * and exposes the resulting manifest.
  *

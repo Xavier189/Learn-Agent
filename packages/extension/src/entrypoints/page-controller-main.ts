@@ -38,10 +38,14 @@ export default defineUnlistedScript(() => {
 		scroll_horizontally: 'scrollHorizontally',
 		execute_javascript: 'executeJavascript',
 		get_locators_for_index: 'getLocatorsForIndex',
+		get_bounding_box_for_index: 'getBoundingBoxForIndex',
 		click_by_locators: 'clickByLocators',
 		input_text_by_locators: 'inputTextByLocators',
 		select_option_by_locators: 'selectOptionByLocators',
 		find_element_by_locators: 'findElementByLocators',
+		clear_trajectory: 'clearTrajectory',
+		announce_macro_boundary: 'announceMacroBoundary',
+		set_mask_mode: 'setMaskMode',
 	}
 
 	window.addEventListener('message', async (e) => {

@@ -1,14 +1,17 @@
 /**
  * MultiPageExplorer
  *
- * Extension-side counterpart of MultiPageAgent, configured for exploration
- * recording. Reuses TabsController + RemotePageController for real browser
+ * Extension-side counterpart of MultiPageAgent, configured for autonomous
+ * learning. Reuses TabsController + RemotePageController for real browser
  * interaction, but overrides click/input/select tools to capture stable
- * locators and adds exploration meta-tools (begin_macro, end_macro,
- * annotate_atom, snapshot_state).
+ * locators and adds learning meta-tools (begin_macro, end_macro,
+ * annotate_atom, snapshot_state, ask_user).
  *
- * The recorded manifest can be retrieved via `getManifest()` or the
- * attached `recorder` instance.
+ * Once the agent finishes a learning task, the recorded session is folded
+ * into a ToolSetManifest via `buildManifest()` — that manifest is the input
+ * the Skill Author LLM reads to synthesise a SKILL.md + atoms.json bundle
+ * (see `composeSkillWithLLM`). The user never sees raw manifest JSON; the
+ * extension only ships SKILL ZIPs.
  */
 import { type AgentConfig, PageAgentCore } from '@page-agent/core'
 import { EXPLORER_SYSTEM_PROMPT, Recorder, buildExplorerTools } from '@page-agent/explorer'
@@ -35,6 +38,7 @@ export interface MultiPageExplorerConfig extends AgentConfig {
 export class MultiPageExplorer extends PageAgentCore {
 	readonly recorder: Recorder
 	readonly site: string
+	readonly tabsController: TabsController
 
 	constructor(config: MultiPageExplorerConfig) {
 		const tabsController = new TabsController()
@@ -59,12 +63,8 @@ export class MultiPageExplorer extends PageAgentCore {
 		let heartBeatInterval: null | number = null
 
 		// Build the explorer system prompt. Keep PageAgentCore's built-in
-		// prompt as the foundation (DOM mechanics), then layer the exploration
-		// instructions as additional guidance — consistent with how
-		// MultiPageAgent injects its own system_prompt via customSystemPrompt.
-		// We do NOT use customSystemPrompt here because we want PageAgentCore's
-		// default DOM semantics to stay active; explorer prompt goes via
-		// instructions.system instead.
+		// prompt as the foundation (DOM mechanics), then layer the learning
+		// instructions as additional guidance via instructions.system.
 		const systemInstructions = [EXPLORER_SYSTEM_PROMPT, config.instructions?.system?.trim()]
 			.filter(Boolean)
 			.join('\n\n---\n\n')
@@ -114,32 +114,17 @@ export class MultiPageExplorer extends PageAgentCore {
 
 		this.recorder = recorder
 		this.site = site
+		this.tabsController = tabsController
 	}
 
 	/**
-	 * Freeze the current recording into a validated ToolSetManifest.
+	 * Freeze the current learning session into a validated ToolSetManifest.
+	 * The manifest is an internal compile target — it is never exposed to
+	 * users directly; the Author LLM consumes it to synthesise a SKILL.md
+	 * bundle (see `composeSkillWithLLM`).
 	 */
 	buildManifest(version = '0.1.0'): ToolSetManifest {
 		const raw = this.recorder.buildManifest(version)
 		return parseManifest(raw)
 	}
-
-	/**
-	 * Trigger a browser download of the current manifest.
-	 */
-	downloadManifest(version = '0.1.0', filename?: string): void {
-		const manifest = this.buildManifest(version)
-		const json = JSON.stringify(manifest, null, 2)
-		const blob = new Blob([json], { type: 'application/json' })
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = filename ?? `toolset-${slug(this.site)}-v${version}.json`
-		a.click()
-		URL.revokeObjectURL(url)
-	}
-}
-
-function slug(s: string): string {
-	return s.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 }

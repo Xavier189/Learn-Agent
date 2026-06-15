@@ -78,3 +78,48 @@ export async function enablePassThrough() {
 export async function disablePassThrough() {
 	window.dispatchEvent(new CustomEvent('PageAgent::DisablePassThrough'))
 }
+
+// ======= trajectory / macro / mode events =======
+//
+// These piggyback on the same window-CustomEvent channel as the pointer
+// events above. The events cross the main ↔ isolated world boundary because
+// `window` is shared between the two extension worlds; `detail` survives via
+// structured clone, so we keep payloads to plain objects.
+
+export type TrajectoryKind = 'click' | 'input' | 'select'
+
+/**
+ * Drop a trajectory beacon on the page at the given viewport coordinates.
+ * Used by `PageController.clickElement` etc. to feed the mask's trajectory
+ * layer in real time. Safe no-op when no mask is mounted — the event is
+ * simply not consumed.
+ */
+export function dispatchTrajectoryPoint(detail: {
+	x: number
+	y: number
+	label?: string
+	kind?: TrajectoryKind
+}) {
+	window.dispatchEvent(new CustomEvent('PageAgent::TrajectoryPoint', { detail }))
+}
+
+/** Erase the current trajectory — fired between tasks / on mode switch. */
+export function dispatchTrajectoryClear() {
+	window.dispatchEvent(new CustomEvent('PageAgent::TrajectoryClear'))
+}
+
+/**
+ * Announce a macro begin/end so the mask can flash a sweep ribbon along its
+ * edges. The name is forwarded to the mask only for tooltip use; the visual
+ * effect is identical for both phases.
+ */
+export function dispatchMacroBoundary(detail: { name: string; phase: 'begin' | 'end' }) {
+	window.dispatchEvent(new CustomEvent('PageAgent::MacroBoundary', { detail }))
+}
+
+export type AgentMaskMode = 'agent' | 'explorer'
+
+/** Switch the mask's accent palette between execution and learning modes. */
+export function dispatchMaskMode(mode: AgentMaskMode) {
+	window.dispatchEvent(new CustomEvent('PageAgent::Mode', { detail: { mode } }))
+}

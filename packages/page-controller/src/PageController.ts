@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * PageController - Manages DOM operations and element interactions.
  * Designed to be independent of LLM and can be tested in unit tests.
  * All public methods are async for potential remote calling support.
@@ -19,7 +16,15 @@ import type { FlatDomTree, InteractiveElementDomNode } from './dom/dom_tree/type
 import { getPageInfo } from './dom/getPageInfo'
 import { type Locator, getLocators, resolveLocators } from './locator'
 import { patchReact } from './patches/react'
-import { isAnchorElement, isSelectElement } from './utils'
+import {
+	type AgentMaskMode,
+	dispatchMacroBoundary,
+	dispatchMaskMode,
+	dispatchTrajectoryClear,
+	dispatchTrajectoryPoint,
+	isAnchorElement,
+	isSelectElement,
+} from './utils'
 
 /**
  * Configuration for PageController
@@ -241,6 +246,25 @@ export class PageController extends EventTarget {
 	}
 
 	/**
+	 * Capture the element's viewport-space bounding box at this moment. Used
+	 * exclusively for trajectory visualisation in the main-world mask — the
+	 * coordinates are NOT durable (they shift on scroll / resize / re-layout)
+	 * so callers must not persist them into the manifest.
+	 *
+	 * Returns null when the element has no layout box (display: none, detached,
+	 * etc.) so the caller can skip drawing rather than fall over.
+	 */
+	async getBoundingBoxForIndex(
+		index: number
+	): Promise<{ x: number; y: number; width: number; height: number } | null> {
+		this.assertIndexed()
+		const element = getElementByIndex(this.selectorMap, index)
+		const rect = element.getBoundingClientRect()
+		if (rect.width === 0 && rect.height === 0) return null
+		return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+	}
+
+	/**
 	 * Try locators in priority order and return the first HTMLElement that
 	 * matches. Returns null when none resolve — callers must handle the miss.
 	 * Does not require updateTree() because it walks the live DOM directly.
@@ -337,7 +361,15 @@ export class PageController extends EventTarget {
 			this.assertIndexed()
 			const element = getElementByIndex(this.selectorMap, index)
 			const elemText = this.elementTextMap.get(index)
+			const rect = element.getBoundingClientRect()
 			await clickElement(element)
+
+			dispatchTrajectoryPoint({
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2,
+				label: elemText,
+				kind: 'click',
+			})
 
 			// Handle links that open in new tabs
 			if (isAnchorElement(element) && element.target === '_blank') {
@@ -367,7 +399,15 @@ export class PageController extends EventTarget {
 			this.assertIndexed()
 			const element = getElementByIndex(this.selectorMap, index)
 			const elemText = this.elementTextMap.get(index)
+			const rect = element.getBoundingClientRect()
 			await inputTextElement(element, text)
+
+			dispatchTrajectoryPoint({
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2,
+				label: elemText,
+				kind: 'input',
+			})
 
 			return {
 				success: true,
@@ -389,7 +429,15 @@ export class PageController extends EventTarget {
 			this.assertIndexed()
 			const element = getElementByIndex(this.selectorMap, index)
 			const elemText = this.elementTextMap.get(index)
+			const rect = element.getBoundingClientRect()
 			await selectOptionElement(element as HTMLSelectElement, optionText)
+
+			dispatchTrajectoryPoint({
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2,
+				label: elemText,
+				kind: 'select',
+			})
 
 			return {
 				success: true,
@@ -504,6 +552,26 @@ export class PageController extends EventTarget {
 	async hideMask(): Promise<void> {
 		await this.maskReady
 		this.mask?.hide()
+	}
+
+	// ======= Trajectory / macro / mode notifications =======
+	//
+	// These are thin wrappers around the global CustomEvent dispatchers in
+	// utils. They're exposed as methods so the cross-world remote bridge
+	// (extension's RemotePageController) can forward them — `window` events
+	// are world-local, so the host has to route through the controller to
+	// reach the mask running in the page's main world.
+
+	async clearTrajectory(): Promise<void> {
+		dispatchTrajectoryClear()
+	}
+
+	async announceMacroBoundary(name: string, phase: 'begin' | 'end'): Promise<void> {
+		dispatchMacroBoundary({ name, phase })
+	}
+
+	async setMaskMode(mode: AgentMaskMode): Promise<void> {
+		dispatchMaskMode(mode)
 	}
 
 	/**

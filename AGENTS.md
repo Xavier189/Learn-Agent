@@ -2,134 +2,124 @@
 
 ## Project Overview
 
-This is a **monorepo** with npm workspaces:
+This is an npm-workspaces **monorepo** delivering a Chrome extension that turns
+business web apps into agent-friendly toolsets via autonomous learning.
 
-- **Page Agent** (`packages/page-agent/`) - Main entry with built-in UI Panel, published as `page-agent` on npm
-- **Extension** (`packages/extension/`) - Browser extension (WXT + React)
-- **Website** (`packages/website/`) - React docs and landing page. **When working on website, follow `packages/website/AGENTS.md`**
+The single deliverable is the extension in `packages/extension/`. All other
+packages are internal libraries it depends on.
 
-Internal packages:
+## Workspace Layout
 
-- **Core** (`packages/core/`) - PageAgentCore without UI (npm: `@page-agent/core`)
-- **LLMs** (`packages/llms/`) - LLM client with reflection-before-action mental model
-- **Page Controller** (`packages/page-controller/`) - DOM operations and visual feedback (SimulatorMask), independent of LLM
-- **UI** (`packages/ui/`) - Panel and i18n. Decoupled from PageAgent
+`workspaces` in root `package.json` is in topological order:
+
+```
+packages/
+├── llms/              # @page-agent/llms             LLM client + retry/error handling
+├── page-controller/   # @page-agent/page-controller  DOM ops + visual mask + locator fallback
+├── core/              # @page-agent/core             PageAgentCore (headless agent loop)
+├── toolset/           # @page-agent/toolset          ToolSetManifest schema + Executor + compile
+├── explorer/          # @page-agent/explorer         Recorder + Explorer learning mode
+├── mcp/               # @page-agent/mcp              MCP adapter (experimental)
+└── extension/         # @page-agent/ext              Chrome extension (WXT + React 19)
+```
+
+## Module Boundaries
+
+- **llms** — OpenAI-compatible client. No knowledge of pages or agents.
+- **page-controller** — DOM extraction, click/input/select, optional `SimulatorMask`
+  visual feedback, stable locators (xpath/css/anchor). No LLM dependency.
+- **core** — `PageAgentCore`: tool registration, system prompt assembly, main loop.
+  Imports `@page-agent/llms` + `@page-agent/page-controller`.
+- **toolset** — `ToolSetManifest` schema (Zod), `compileManifest` (manifest → tools),
+  `buildExecutor` (manifest → `{customTools, systemInstructions}` patch for `PageAgentCore`).
+- **explorer** — `Explorer` learning agent + `Recorder`. Wraps `PageAgentCore` with
+  meta-tools (`begin_macro`, `end_macro`, `annotate_atom`, `snapshot_state`, `ask_user`)
+  that capture stable locators and accumulate them into a `ToolSetManifest`.
+- **extension** — Side panel (React 19 + Tailwind 4 + shadcn/ui), background SW,
+  content + main-world bridge, multi-tab orchestration.
 
 ## Development Commands
 
 ```bash
-npm start                      # Start website dev server
-npm run build                  # Build all packages
-npm run build:libs             # Build all libraries
-npm run build:ext              # Build and zip the extension package
-npm run typecheck              # Typecheck all packages
-npm run lint                   # ESLint
+npm install            # link workspaces
+npm run dev            # WXT dev (loads .output/chrome-mv3-dev/)
+npm run build          # build libs that have a build script + zip extension
+npm run typecheck      # tsc --noEmit across all workspaces
+npm run lint           # ESLint
+npm run ci             # local CI (lint + format check + typecheck + build)
+npm run cleanup        # rm dist / .output
 ```
 
-## Architecture
+`scripts/build.js` runs in three stages: cleanup → build internal libs (only those
+declaring a `build` script) → `npm run zip` in extension. `scripts/ci.js` adds
+lint/format/typecheck before that.
 
-### Monorepo Structure
+## Architectural Highlights
 
-Source-first monorepo: library `package.json` exports point to `src/*.ts` during development. At publish time, `scripts/pre-publish.js` promotes `publishConfig` fields to top-level (swapping to `dist/`), and `scripts/post-publish.js` restores the originals.
+### Two operating modes (extension)
 
 ```
-packages/
-├── core/                    # npm: "@page-agent/core" ⭐ Core agent logic (headless)
-├── page-agent/              # npm: "page-agent" entry class (with UI + controller + demo builds)
-├── website/                 # @page-agent/website (private)
-├── llms/                    # @page-agent/llms
-├── extension/               # Browser extension
-├── page-controller/         # @page-agent/page-controller
-└── ui/                      # @page-agent/ui
+┌──────────────────┐    ┌──────────────────────────┐
+│  Agent mode      │    │  Explorer (Learning)     │
+├──────────────────┤    ├──────────────────────────┤
+│ Free-text task   │    │ Structured form + prompt │
+│ MultiPageAgent   │    │ MultiPageExplorer        │
+│ + optional       │    │ + meta-tools             │
+│   manifest       │    │ → produces manifest JSON │
+└──────────────────┘    └──────────────────────────┘
 ```
 
-`workspaces` in `package.json` must be in topological order.
+The mode toggle and manifest enable/disable are independent UI concepts.
 
-### Module Boundaries
+### Manifest as optional tool surface
 
-- **Page Agent**: Main entry with UI. Extends PageAgentCore and adds Panel. Imports from `@page-agent/core`, `@page-agent/ui`
-- **Core**: PageAgentCore without UI. Imports from `@page-agent/llms`, `@page-agent/page-controller`
-- **LLMs**: LLM client with MacroToolInput contract. No dependency on page-agent
-- **UI**: Panel and i18n. Decoupled from PageAgent via PanelAgentAdapter interface
-- **Page Controller**: DOM operations with optional visual feedback (SimulatorMask). No LLM dependency. Enable mask via `enableMask: true` config
+`buildExecutor(manifest, { strict })` produces a `customTools` patch for
+`PageAgentCore`. Default = **assist** mode (raw DOM tools stay visible, prompt
+nudges LLM toward macros). `strict: true` = native DOM tools hidden, only macros +
+`reveal_atoms` reach the page.
 
-### PageController ↔ PageAgent Communication
+### PageController ↔ PageAgent
 
-All communication is async and isolated:
+Async-only. Core delegates DOM work; controller exposes simplified DOM + indexed
+operations. See `packages/page-controller/src/PageController.ts`.
 
-```typescript
-// PageAgent delegates DOM operations to PageController
-await this.pageController.updateTree()
-await this.pageController.clickElement(index)
-await this.pageController.inputText(index, text)
-await this.pageController.scroll({ down: true, numPages: 1 })
+### Cross-world DOM access (extension)
 
-// PageController exposes state via async methods
-const simplifiedHTML = await this.pageController.getSimplifiedHTML()
-const pageInfo = await this.pageController.getPageInfo()
-```
+`page-controller-main.ts` is injected via `web_accessible_resources` so the
+controller runs in the page's main world (where event handlers are visible),
+while `RemotePageController` proxies calls from the side panel via `chrome.tabs`.
 
-### DOM Pipeline
+## Adding a New Feature
 
-1. **DOM Extraction**: Live DOM → `FlatDomTree` via `page-controller/src/dom/dom_tree/`
-2. **Dehydration**: DOM tree → simplified text for LLM
-3. **LLM Processing**: AI returns action plans (page-agent)
-4. **Indexed Operations**: PageAgent calls PageController by element index
+### New tool exposed to the agent
 
-## Key Files Reference
+1. Implement in `packages/core/src/tools/` (or as a `customTool` injected by the
+   extension if it depends on host APIs like tabs).
+2. If the tool needs DOM ops, first add the primitive to `PageController` and
+   re-export.
 
-### Page Agent (`packages/page-agent/`)
+### New macro/atom semantics
 
-| File               | Description                                  |
-| ------------------ | -------------------------------------------- |
-| `src/PageAgent.ts` | ⭐ Main class with UI, extends PageAgentCore |
-| `src/demo.ts`      | IIFE demo entry (auto-init with demo API)    |
+Schema lives in `packages/toolset/src/manifest.ts` (Zod). Update the schema +
+parser, then update `compile.ts` so the new fields produce real tools.
 
-### Core (`packages/core/`)
+### New extension UI
 
-| File                   | Description                             |
-| ---------------------- | --------------------------------------- |
-| `src/PageAgentCore.ts` | ⭐ Core agent class without UI          |
-| `src/tools/`           | Tool definitions calling PageController |
-| `src/config/`          | Configuration types and constants       |
-| `src/prompts/`         | System prompt templates                 |
-
-### LLMs (`packages/llms/`)
-
-| File                  | Description                           |
-| --------------------- | ------------------------------------- |
-| `src/index.ts`        | ⭐ LLM class with retry logic         |
-| `src/types.ts`        | MacroToolInput, AgentBrain, LLMConfig |
-| `src/OpenAIClient.ts` | OpenAI-compatible client              |
-
-### Page Controller (`packages/page-controller/`)
-
-| File                        | Description                                                |
-| --------------------------- | ---------------------------------------------------------- |
-| `src/PageController.ts`     | ⭐ Main controller class with optional mask support        |
-| `src/SimulatorMask.ts`      | Visual overlay blocking user interaction during automation |
-| `src/actions.ts`            | Element interactions (click, input, scroll)                |
-| `src/dom/dom_tree/index.js` | Core DOM extraction engine                                 |
-
-## Adding New Features
-
-### New Agent Tool
-
-1. Implement in `packages/core/src/tools/index.ts`
-2. If tool needs DOM ops, add method to PageController first
-3. Tool calls `this.pageController.methodName()` for DOM interactions
-
-### New PageController Action
-
-1. Add implementation in `packages/page-controller/src/actions.ts`
-2. Expose via async method in `PageController.ts`
-3. Export from `packages/page-controller/src/index.ts`
+`packages/extension/src/components/` — React 19, Tailwind 4, shadcn/ui under
+`components/ui/`. Side panel root: `entrypoints/sidepanel/App.tsx`.
 
 ## Code Standards
 
-- Explicit typing for exported/public APIs
-- ESLint relaxes some unsafe rules for rapid iteration
-- Every change you make should not only implement the desired functionality but also improve the quality of the codebase
-- All code and comments must be in English.
-- Do not try to hide errors or risks. They are valuable feedbacks for developers and users. Make them visible and actionable.
-- Traceability and predictability is more important than success rate.
+- Explicit typing for exported / public APIs.
+- All code and comments in **English**.
+- Don't hide errors or risks — surface them so users / developers can react.
+- Traceability and predictability matter more than success rate.
+- Every change should not just implement the feature but also leave the codebase
+  cleaner than it was.
+
+## Documentation
+
+- `docs/explorer-executor-guide.md` — End-to-end recording → execution walkthrough.
+- `docs/recording-task-template.md` — Template for the structured learning prompt.
+- `docs/recording-task-example-crm.md` — Worked CRM-outbound-call example.
+- `docs/toolset-spec.md` — `ToolSetManifest` schema reference.

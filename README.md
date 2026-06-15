@@ -1,119 +1,80 @@
 # Page Agent
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://img.alicdn.com/imgextra/i4/O1CN01qKig1P1FnhpFKNdi6_!!6000000000532-2-tps-1280-256.png">
-  <img alt="Page Agent Banner" src="https://img.alicdn.com/imgextra/i1/O1CN01NCMKXj1Gn4tkFTsxf_!!6000000000666-2-tps-1280-256.png">
-</picture>
+A Chrome extension that turns any business web app (CRM / ERP / 审批 / 报销 …) into an
+agent-friendly toolset through **autonomous learning**, then executes user tasks against
+that learned toolset across multiple tabs.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-auto.svg)](https://opensource.org/licenses/MIT) [![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg)](http://www.typescriptlang.org/) [![Bundle Size](https://img.shields.io/bundlephobia/minzip/page-agent)](https://bundlephobia.com/package/page-agent) [![Downloads](https://img.shields.io/npm/dt/page-agent.svg)](https://www.npmjs.com/package/page-agent) [![GitHub stars](https://img.shields.io/github/stars/alibaba/page-agent.svg)](https://github.com/alibaba/page-agent)
+## 核心能力
 
-The GUI Agent Living in Your Webpage. Control web interfaces with natural language.
+- **🧠 智能学习模式**：Agent 自主探索目标系统，识别可复用的业务语义动作
+  （登录、外呼客户、提交审批…），并记录稳定的 locator + 步骤，沉淀为
+  `ToolSetManifest`（一份 JSON）。
+- **🤖 任务执行模式**：加载 manifest 后，agent 把宏（macro）作为优先工具，复用
+  之前学到的稳定路径完成任务；遇到不在 manifest 里的页面，回退到原始 DOM 工具。
+- **🙋 人工随时介入**：录制 / 执行过程中 agent 可主动通过 `ask_user` 弹窗向人
+  请教，避免在歧义、风险、被卡住时盲猜。
+- **📁 知识可固化**：manifest 是普通 JSON，可直接 commit 到代码库或在团队间分发；
+  业务系统改版时，重新录一次即可，无需改 agent 代码。
 
-🌐 **English** | [中文](./docs/README-zh.md)
+## Monorepo 结构
 
-<a href="https://alibaba.github.io/page-agent/" target="_blank"><b>🚀 Demo</b></a> | <a href="https://alibaba.github.io/page-agent/docs/introduction/overview" target="_blank"><b>📖 Docs</b></a> | <a href="https://news.ycombinator.com/item?id=47264138" target="_blank"><b>📢 HN Discussion</b></a> | <a href="https://x.com/simonluvramen" target="_blank"><b>𝕏 Follow on X</b></a>
-
-<video id="demo-video" src="https://github.com/user-attachments/assets/a1f2eae2-13fb-4aae-98cf-a3fc1620a6c2" controls crossorigin muted></video>
-
----
-
-## ✨ Features
-
-- **🎯 Easy integration**
-    - No need for `browser extension` / `python` / `headless browser`.
-    - Just in-page javascript. Everything happens in your web page.
-- **📖 Text-based DOM manipulation**
-    - No screenshots. No multi-modal LLMs or special permissions needed.
-- **🧠 Bring your own LLMs**
-- **🐙 Optional [chrome extension](https://alibaba.github.io/page-agent/docs/features/chrome-extension) for multi-page tasks.**
-    - And an [MCP Server (Beta)](https://alibaba.github.io/page-agent/docs/features/mcp-server) to control it from outside
-
-## 💡 Use Cases
-
-- **SaaS AI Copilot** — Ship an AI copilot in your product in lines of code. No backend rewrite.
-- **Smart Form Filling** — Turn 20-click workflows into one sentence. Perfect for ERP, CRM, and admin systems.
-- **Accessibility** — Make any web app accessible through natural language. Voice commands, screen readers, zero barrier.
-- **Multi-page Agent** — Extend your own web agent's reach across browser tabs [chrome extension](https://alibaba.github.io/page-agent/docs/features/chrome-extension).
-- **MCP** - Allow your agent clients to control your browser.
-
-## 🚀 Quick Start
-
-### One-line integration
-
-Fastest way to try PageAgent with our free Demo LLM:
-
-```html
-<script src="{URL}" crossorigin="true"></script>
+```
+packages/
+├── llms/             # @page-agent/llms          OpenAI 兼容 LLM 客户端 + 重试
+├── page-controller/  # @page-agent/page-controller  DOM 操作 + 视觉 mask + 稳定 locator
+├── core/             # @page-agent/core          PageAgentCore（headless agent 主循环）
+├── toolset/          # @page-agent/toolset       Manifest schema / Executor / 编译
+├── explorer/         # @page-agent/explorer      Recorder + Explorer 学习模式
+├── mcp/              # @page-agent/mcp           MCP 适配（实验性）
+└── extension/        # @page-agent/ext           Chrome 扩展（WXT + React 19）
 ```
 
-> **⚠️ For technical evaluation only.** This demo CDN uses our free [testing LLM API](https://alibaba.github.io/page-agent/docs/features/models#free-testing-api). By using it, you agree to its [terms](https://github.com/alibaba/page-agent/blob/main/docs/terms-and-privacy.md).
+`workspaces` 顺序按拓扑顺序排列，`extension` 是入口。
 
-| Mirrors | URL                                                                                |
-| ------- | ---------------------------------------------------------------------------------- |
-| Global  | https://cdn.jsdelivr.net/npm/page-agent@1.8.1/dist/iife/page-agent.demo.js         |
-| China   | https://registry.npmmirror.com/page-agent/1.8.1/files/dist/iife/page-agent.demo.js |
-
-### NPM Installation
+## 开发命令
 
 ```bash
-npm install page-agent
+npm install            # 安装并链接所有 workspace
+npm run dev            # 启动扩展开发模式（WXT）
+npm run build          # 构建所有 lib + 扩展（zip 产物在 packages/extension/.output/）
+npm run typecheck      # 全仓 tsc --noEmit
+npm run lint           # ESLint
+npm run ci             # 本地复现 CI（lint + format + typecheck + build）
+npm run cleanup        # 清理 dist / .output
 ```
 
-```javascript
-import { PageAgent } from 'page-agent'
+## 加载扩展
 
-const agent = new PageAgent({
-    model: 'qwen3.5-plus',
-    baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    apiKey: 'YOUR_API_KEY',
-    language: 'en-US',
-})
+1. `npm run build`
+2. 打开 `chrome://extensions`，开启「开发者模式」
+3. 加载 `packages/extension/.output/chrome-mv3/` 目录
 
-await agent.execute('Click the login button')
-```
+或开发模式（热加载）：`npm run dev`，按提示加载 `.output/chrome-mv3-dev/`。
 
-For more programmatic usage, see [📖 Documentations](https://alibaba.github.io/page-agent/docs/introduction/overview).
+## 使用流程（端到端）
 
-## 🌟 Awesome Page Agent
+1. **侧边栏切到「智能学习」模式**，按表单填好系统名 / 学习范围 / 流程步骤 / 安全
+   约束 / 完成标准，点击启动。Agent 在页面上自主操作，把可复用的业务动作沉淀为
+   macros。
+2. 学习结束后点击 ⬇ 按钮，下载 `*.manifest.json`。
+3. **切回 Agent 模式**，通过 📄 按钮加载该 manifest，并打开「启用 manifest」开关。
+4. 输入自然语言任务，agent 会优先调用学到的 macros 完成任务；不在 manifest 覆盖
+   范围里的步骤，回退到原始 DOM 工具。
 
-Built something cool with PageAgent? Add it here! Open a PR to share your project.
+详细流程见 [`docs/explorer-executor-guide.md`](docs/explorer-executor-guide.md)。
+录制任务模板见 [`docs/recording-task-template.md`](docs/recording-task-template.md)，
+CRM 外呼示例见 [`docs/recording-task-example-crm.md`](docs/recording-task-example-crm.md)。
 
-> These are community projects — not maintained or endorsed by us. Use at your own discretion.
+## Manifest 规范
 
-| Project  | Description                                                 |
-| -------- | ----------------------------------------------------------- |
-| _Yours?_ | [Open a PR](https://github.com/alibaba/page-agent/pulls) 🙌 |
+`ToolSetManifest` 的字段定义、宏 / 原子 / 状态的含义、locator fallback 顺序见
+[`docs/toolset-spec.md`](docs/toolset-spec.md)。
 
-## 🤝 Contributing
+## 致谢
 
-We welcome contributions from the community! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and [docs/developer-guide.md](docs/developer-guide.md) for local development workflows.
+本项目 fork 自阿里巴巴开源的 [`alibaba/page-agent`](https://github.com/alibaba/page-agent)，
+DOM 处理与提示词模板基于 [`browser-use`](https://github.com/browser-use/browser-use)。
 
-Please read the [maintainer's note](https://github.com/alibaba/page-agent/issues/349) on principles and current state.
+## License
 
-Contributions generated entirely by **bots or AI** without substantial human involvement will **not be accepted**.
-
-## ⚖️ License
-
-[MIT License](LICENSE)
-
-## 👏 Acknowledgments
-
-This project builds upon the excellent work of **[`browser-use`](https://github.com/browser-use/browser-use)**.
-
-`PageAgent` is designed for **client-side web enhancement**, not server-side automation.
-
-```
-DOM processing components and prompt are derived from browser-use:
-
-Browser Use <https://github.com/browser-use/browser-use>
-Copyright (c) 2024 Gregor Zunic
-Licensed under the MIT License
-
-We gratefully acknowledge the browser-use project and its contributors for their
-excellent work on web automation and DOM interaction patterns that helped make
-this project possible.
-```
-
----
-
-**⭐ Star this repo if you find PageAgent helpful!**
+[MIT](LICENSE)

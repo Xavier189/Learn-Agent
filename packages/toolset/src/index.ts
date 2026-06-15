@@ -1,2 +1,5 @@
 export * from './manifest'
 export * from './compile'
+export * from './executor_prompt'
+export * from './Executor'
+export * from './dedup'

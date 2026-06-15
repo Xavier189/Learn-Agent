@@ -19,8 +19,13 @@ function sendMessage(message: {
  * Controller for managing browser tabs.
  * - live in the agent env (extension page or content script)
  * - no chrome apis. call sw for tab operations
+ *
+ * Extends EventTarget so the sidepanel can subscribe to `tabschange` and
+ * paint the bird's-eye TabsTimeline. The event is fired on any mutation of
+ * the tab list or the current tab pointer; consumers re-read `tabs` /
+ * `currentTabId` after each tick.
  */
-export class TabsController {
+export class TabsController extends EventTarget {
 	currentTabId: number | null = null
 
 	private disposed = false
@@ -33,6 +38,20 @@ export class TabsController {
 	private tabGroupId: number | null = null
 	private experimentalIncludeAllTabs = false
 	private task: string = ''
+
+	/**
+	 * Snapshot of currently tracked tabs. Returns a fresh array so callers
+	 * (React state setters) can rely on referential change to trigger
+	 * re-renders without us having to expose the internal array.
+	 */
+	getTabs(): TabMeta[] {
+		return this.tabs.slice()
+	}
+
+	private notifyTabsChange() {
+		if (this.disposed) return
+		this.dispatchEvent(new Event('tabschange'))
+	}
 
 	async init(task: string, options: TabsInitOptions = {}) {
 		const { includeInitialTab = true, experimentalIncludeAllTabs = false } = options
@@ -116,6 +135,7 @@ export class TabsController {
 		}
 
 		await this.updateCurrentTabId(this.currentTabId)
+		this.notifyTabsChange()
 	}
 
 	async openNewTab(url: string): Promise<string> {
@@ -187,6 +207,7 @@ export class TabsController {
 
 		if (result.success) {
 			this.tabs = this.tabs.filter((t) => t.id !== tabId)
+			this.notifyTabsChange()
 			if (this.currentTabId === tabId) {
 				const newCurrentTab = this.tabs[this.tabs.length - 1] || null
 				if (newCurrentTab) {
@@ -232,13 +253,16 @@ export class TabsController {
 	private addTab(meta: TabMeta) {
 		if (this.tabs.find((t) => t.id === meta.id)) return
 		this.tabs.push(meta)
+		this.notifyTabsChange()
 	}
 
 	async updateCurrentTabId(tabId: number | null) {
 		debug('updateCurrentTabId', tabId)
 
+		const changed = this.currentTabId !== tabId
 		this.currentTabId = tabId
 		await chrome.storage.local.set({ currentTabId: tabId })
+		if (changed) this.notifyTabsChange()
 	}
 
 	async getTabInfo(tabId: number): Promise<{ title: string; url: string }> {
@@ -317,6 +341,7 @@ export class TabsController {
 				const targetTab = this.tabs.find((t) => t.id === tabId)
 				if (targetTab) {
 					this.tabs = this.tabs.filter((t) => t.id !== tabId)
+					this.notifyTabsChange()
 					if (this.currentTabId === tabId) {
 						const newCurrentTab = this.tabs[this.tabs.length - 1] || null
 						if (newCurrentTab) {
@@ -333,6 +358,7 @@ export class TabsController {
 					targetTab.url = tab.url
 					targetTab.title = tab.title
 					targetTab.status = tab.status
+					this.notifyTabsChange()
 				}
 			}
 		})
@@ -355,6 +381,17 @@ export class TabsController {
 		this.disposed = true
 		this.port?.disconnect()
 		this.port = undefined
+		// Fire one last change so sidepanel state can settle on an empty
+		// tab list — without this, a stale "current tab" indicator can
+		// linger across agent dispose / re-init cycles.
+		this.tabs = []
+		this.currentTabId = null
+		try {
+			this.dispatchEvent(new Event('tabschange'))
+		} catch {
+			// dispatchEvent on a disposed-but-still-valid EventTarget never
+			// throws in practice; swallow defensively.
+		}
 	}
 }
 
@@ -374,7 +411,7 @@ export type TabAction =
 	| 'get_tab_title'
 	| 'get_window_tabs'
 
-interface TabMeta {
+export interface TabMeta {
 	id: number
 	isInitial: boolean
 	url?: string

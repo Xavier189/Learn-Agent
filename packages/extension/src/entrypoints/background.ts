@@ -24,6 +24,16 @@ export default defineBackground(() => {
 			return handleTabControlMessage(message, sender, sendResponse)
 		} else if (message.type === 'PAGE_CONTROL') {
 			return handlePageControlMessage(message, sender, sendResponse)
+		} else if (message.type === 'CAPTURE_SCREENSHOT') {
+			// Capture screenshot from the active tab
+			chrome.tabs.captureVisibleTab(null, { format: 'png' }, (dataUrl) => {
+				if (chrome.runtime.lastError) {
+					sendResponse({ success: false, error: chrome.runtime.lastError.message })
+				} else {
+					sendResponse({ success: true, dataUrl })
+				}
+			})
+			return true // Keep message channel open for async response
 		} else {
 			sendResponse({ error: 'Unknown message type' })
 			return

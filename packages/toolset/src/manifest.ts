@@ -1,7 +1,4 @@
 /**
- * Copyright (C) 2025 Alibaba Group Holding Limited
- * All rights reserved.
- *
  * Tool Set Manifest — schema for the artifact produced by the Explorer agent
  * and consumed by the Executor agent.
  *

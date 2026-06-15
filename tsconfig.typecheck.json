@@ -20,6 +20,7 @@
         "packages/ui/src/**/*",
         "packages/core/src/**/*",
         "packages/toolset/src/**/*",
+        "packages/skills/src/**/*",
         "packages/explorer/src/**/*",
         "packages/page-agent/src/**/*",
         "packages/website/src/**/*"
