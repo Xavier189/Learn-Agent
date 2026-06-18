@@ -1,0 +1,92 @@
+{
+    "atoms": [
+        {
+            "name": "click_customer_card",
+            "description": "Click the customer card in the list that matches the given customer ID.",
+            "action": "click",
+            "locators": [
+                {
+                    "type": "xpath",
+                    "value": "//*[@data-customer-id='${customerId}']",
+                    "priority": 1
+                },
+                {
+                    "type": "anchor",
+                    "value": {
+                        "role": "listitem",
+                        "ariaLabel": "customer card",
+                        "tagName": "div"
+                    },
+                    "priority": 3
+                }
+            ],
+            "params": {
+                "type": "object",
+                "properties": {
+                    "customerId": {
+                        "type": "string",
+                        "description": "Customer ID to locate in the list."
+                    }
+                },
+                "required": ["customerId"]
+            },
+            "preconditions": ["customer-list-loaded"],
+            "expectedEffect": "customer-detail-open"
+        },
+        {
+            "name": "click_dial_button",
+            "description": "Click the dial button on the customer detail panel to start the outbound call.",
+            "action": "click",
+            "locators": [
+                {
+                    "type": "css",
+                    "value": "button[data-action='dial']",
+                    "priority": 2
+                },
+                {
+                    "type": "anchor",
+                    "value": {
+                        "text": "拨打",
+                        "role": "button",
+                        "tagName": "button"
+                    },
+                    "priority": 3
+                }
+            ],
+            "preconditions": ["customer-detail-open"],
+            "expectedEffect": "call-initiated"
+        }
+    ],
+    "macros": [
+        {
+            "name": "dial_customer",
+            "description": "Locate the given customer in the list and place an outbound call.",
+            "params": {
+                "type": "object",
+                "properties": {
+                    "customerId": {
+                        "type": "string",
+                        "description": "Customer ID to call."
+                    }
+                },
+                "required": ["customerId"]
+            },
+            "steps": [
+                {
+                    "kind": "atom",
+                    "atom": "click_customer_card",
+                    "bindings": {
+                        "customerId": "$customerId"
+                    }
+                },
+                {
+                    "kind": "atom",
+                    "atom": "click_dial_button"
+                }
+            ],
+            "preconditions": ["customer-list-loaded"],
+            "expectedEffect": "call-initiated"
+        }
+    ],
+    "states": ["customer-list-loaded", "customer-detail-open", "call-initiated"]
+}

@@ -1,0 +1,576 @@
+{
+  "atoms": [
+    {
+      "name": "input_username",
+      "description": "在登录页面的账号输入框中输入用户名",
+      "action": "input",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[3]/form/div[1]/div/div/input",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div > div.login-form-wrap > form.el-form.card-box.login-form.el-form--label-left > div.el-form-item > div > div.el-input > input",
+          "priority": 2
+        }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "expectedEffect": "用户名已填入输入框"
+    },
+    {
+      "name": "focus_password_field",
+      "description": "点击密码输入框获取焦点",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[3]/form/div[2]/div/div/input",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div > div.login-form-wrap > form.el-form.card-box.login-form.el-form--label-left > div.el-form-item > div > div.el-input > input",
+          "priority": 2
+        }
+      ],
+      "expectedEffect": "密码输入框获得焦点，准备输入密码"
+    },
+    {
+      "name": "input_password",
+      "description": "在密码输入框中输入登录密码",
+      "action": "input",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[3]/form/div[2]/div/div/input",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div > div.login-form-wrap > form.el-form.card-box.login-form.el-form--label-left > div.el-form-item > div > div.el-input > input",
+          "priority": 2
+        }
+      ],
+      "params": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "expectedEffect": "密码已填入输入框"
+    },
+    {
+      "name": "click_agreement_checkbox",
+      "description": "点击用户协议复选框进行勾选",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[3]/form/div[3]/div/label",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div > div.login-form-wrap > form.el-form.card-box.login-form.el-form--label-left > div.el-form-item > div > label",
+          "priority": 2
+        }
+      ],
+      "expectedEffect": "用户协议复选框被勾选"
+    },
+    {
+      "name": "click_login_submit_button",
+      "description": "点击登录按钮提交登录表单",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[3]/form/div[4]/button",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div > div.login-form-wrap > form.el-form.card-box.login-form.el-form--label-left > div.login-button-wrap > button.el-button",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "登录",
+            "tagName": "button"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "页面跳转到CRM系统主界面或显示验证码"
+    },
+    {
+      "name": "click_smart_work_menu",
+      "description": "点击左侧导航栏的智能作业菜单",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[1]/div[1]/div[1]/ul/li[2]/div/a",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > div:nth-of-type(1) > div.navbar-wrap > div.navbar-logo > ul.navbar-list > li:nth-of-type(2) > div.el-badge > a",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "tagName": "a"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "智能作业子菜单展开或页面切换"
+    },
+    {
+      "name": "click_smart_work_subitem",
+      "description": "点击智能作业菜单中的子菜单项",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[1]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "role": "menuitem",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "子菜单项被选中"
+    },
+    {
+      "name": "click_predictive_outbound_menu",
+      "description": "点击预测式外呼菜单项展开子菜单",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[1]/div[1]/div[1]/ul/li[2]/div/a",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > div:nth-of-type(1) > div.navbar-wrap > div.navbar-logo > ul.navbar-list > li.active > div.el-badge > a",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "tagName": "a"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "预测式外呼子菜单展开显示更多选项"
+    },
+    {
+      "name": "click_task_execution_item",
+      "description": "点击预测式任务执行菜单项",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[1]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "role": "menuitem",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "导航到预测式任务执行页面"
+    },
+    {
+      "name": "click_task_execution_nav",
+      "description": "点击预测式任务执行导航链接",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[1]/div[1]/div[1]/ul/li[2]/div/a",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > div:nth-of-type(1) > div.navbar-wrap > div.navbar-logo > ul.navbar-list > li.active > div.el-badge > a",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "tagName": "a"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "页面加载预测式任务执行列表"
+    },
+    {
+      "name": "click_phone_widget_toggle",
+      "description": "点击底部小手机控件展开状态菜单",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[1]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "role": "menuitem",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "状态选项下拉菜单显示"
+    },
+    {
+      "name": "click_status_dropdown_trigger",
+      "description": "点击状态切换下拉按钮",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[1]/div[1]/div[1]/ul/li[2]/div/a",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > div:nth-of-type(1) > div.navbar-wrap > div.navbar-logo > ul.navbar-list > li.active > div.el-badge > a",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "tagName": "a"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "状态选项列表展开"
+    },
+    {
+      "name": "click_idle_status_option",
+      "description": "点击空闲状态选项设置坐席为空闲",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[1]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "智能作业",
+            "role": "menuitem",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "坐席状态变更为空闲"
+    },
+    {
+      "name": "click_search_button",
+      "description": "点击搜索按钮查询任务",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[4]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "预测式外呼",
+            "role": "menuitem",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "执行搜索操作"
+    },
+    {
+      "name": "click_idle_option_in_dropdown",
+      "description": "在状态下拉菜单中点击空闲选项",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/ul/li[4]/ul/a[3]/li/span",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > ul.el-menu > li.el-submenu.is-opened > ul.el-menu > a:nth-of-type(3) > li.el-menu-item > span",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "预测式任务执行",
+            "tagName": "span"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "坐席状态切换为空闲"
+    },
+    {
+      "name": "click_predictive_outbound_nav",
+      "description": "点击预测式外呼导航菜单项",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/section/div[1]/div[1]/div/span/span",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > section.yt-phonebar-wrap > div.g-flex > div.yt-seat-status-wrap.g-flex > div > span.el-dropdown-link.g-flex > span",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "置忙",
+            "tagName": "span"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "预测式外呼子菜单展开"
+    },
+    {
+      "name": "click_status_trigger_button",
+      "description": "点击小手机控件上的状态触发按钮",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/section/div[1]/div[1]/div/span",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > section.yt-phonebar-wrap > div.g-flex > div.yt-seat-status-wrap.g-flex > div > span.el-dropdown-link.g-flex",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "置忙",
+            "role": "button",
+            "tagName": "span"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "状态下拉菜单显示"
+    },
+    {
+      "name": "click_idle_menu_item",
+      "description": "点击空闲菜单选项",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/ul/li[3]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "ul#dropdown-menu-9576 > li.el-dropdown-menu__item.el-tooltip",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "空闲",
+            "tagName": "li"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "坐席状态设置为空闲"
+    },
+    {
+      "name": "click_predictive_outbound_expand",
+      "description": "点击预测式外呼菜单展开子菜单",
+      "action": "click",
+      "locators": [
+        {
+          "type": "xpath",
+          "value": "/html/body/div[1]/div/div[2]/div/section/div/div/div[1]/form/div[2]/div/button[1]",
+          "priority": 1
+        },
+        {
+          "type": "css",
+          "value": "div#app > div.layout-wrap > div.layout-main > div > section.app-main.new-app-main > div > div.query-template-wrap > div.query-template-form-wrap > form.el-form.query-template-form > div.el-form-item.form-button-wrap > div > button.el-button",
+          "priority": 2
+        },
+        {
+          "type": "anchor",
+          "value": {
+            "text": "搜索",
+            "tagName": "button"
+          },
+          "priority": 3
+        }
+      ],
+      "expectedEffect": "子菜单展开显示选项"
+    }
+  ],
+  "macros": [
+    {
+      "name": "login_clourge",
+      "description": "点击登录按钮提交已填写的用户名密码表单完成登录",
+      "steps": [
+        {
+          "kind": "atom",
+          "atom": "click_login_submit_button"
+        }
+      ],
+      "preconditions": [
+        "登录页面已加载",
+        "已输入有效的用户名和密码",
+        "已勾选用户协议"
+      ],
+      "expectedEffect": "登录成功，页面跳转到CRM系统工作台"
+    },
+    {
+      "name": "access_outbound_tasks",
+      "description": "通过智能作业菜单导航到今日预测外呼任务页面（不稳定，建议使用 access_predictive_task_execution 替代）",
+      "steps": [
+        {
+          "kind": "atom",
+          "atom": "click_smart_work_subitem"
+        },
+        {
+          "kind": "atom",
+          "atom": "click_predictive_outbound_menu"
+        },
+        {
+          "kind": "atom",
+          "atom": "click_task_execution_item"
+        },
+        {
+          "kind": "atom",
+          "atom": "click_task_execution_nav"
+        }
+      ]
+    },
+    {
+      "name": "access_predictive_task_execution",
+      "description": "从工作台导航到预测式任务执行页面",
+      "steps": [
+        {
+          "kind": "atom",
+          "atom": "click_idle_option_in_dropdown"
+        }
+      ],
+      "preconditions": [
+        "已登录CRM系统",
+        "左侧导航菜单可见"
+      ],
+      "expectedEffect": "已成功导航到预测式任务执行页面，显示任务列表"
+    },
+    {
+      "name": "set_outbound_status",
+      "description": "点击小手机控件上的状态切换按钮展开状态菜单（部分录制，建议使用 set_agent_status_to_idle）",
+      "steps": [
+        {
+          "kind": "atom",
+          "atom": "click_status_trigger_button"
+        }
+      ]
+    },
+    {
+      "name": "set_agent_status_to_idle",
+      "description": "将坐席状态设置为空闲以接收外呼任务",
+      "steps": [
+        {
+          "kind": "atom",
+          "atom": "click_idle_menu_item"
+        }
+      ],
+      "preconditions": [
+        "已登录CRM系统",
+        "已在预测式任务执行页面",
+        "小手机控件可见"
+      ],
+      "expectedEffect": "坐席状态已变更为空闲，可接收系统分配的外呼任务"
+    }
+  ],
+  "states": []
+}

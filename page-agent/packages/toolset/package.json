@@ -1,0 +1,27 @@
+{
+    "name": "@page-agent/toolset",
+    "version": "1.8.1",
+    "private": true,
+    "type": "module",
+    "main": "./src/index.ts",
+    "types": "./src/index.ts",
+    "exports": {
+        ".": {
+            "types": "./src/index.ts",
+            "default": "./src/index.ts"
+        }
+    },
+    "description": "Tool set manifest schema and compiler for page-agent — describes learned web-page affordances that can be consumed by an Executor agent",
+    "author": "Simon<gaomeng1900>",
+    "license": "MIT",
+    "dependencies": {
+        "@page-agent/core": "1.8.1",
+        "@page-agent/page-controller": "1.8.1"
+    },
+    "peerDependencies": {
+        "zod": "^3.25.0 || ^4.0.0"
+    },
+    "devDependencies": {
+        "zod": "^4.3.6"
+    }
+}
