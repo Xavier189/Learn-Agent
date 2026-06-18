@@ -1,0 +1,29 @@
+# 环境变量
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv*/
+*.egg-info/
+
+# 浏览器数据
+browser_data/
+
+# 运行产物
+artifacts/
+**/artifacts/
+
+# 临时文件
+*.png
+*.log
+debug_asyncio.log
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store

@@ -1,0 +1,25 @@
+# system.yaml · 系统级配置
+# ==========================
+# 所有系统参数集中在此，避免散落在 .env / 代码硬编码中。
+# 凭据用 ${ENV_VAR} 引用 .env，不在 YAML 中存明文。
+
+# LLM 配置（探索期 executor + planner）
+llm:
+  api_key: ${DASHSCOPE_API_KEY}
+  base_url: ${DASHSCOPE_BASE_URL}
+  model: ${DASHSCOPE_MODEL}
+
+# 验证码 VLM 配置
+captcha_vlm:
+  api_key: ${CAPTCHA_VLM_API_KEY}
+  base_url: ${CAPTCHA_VLM_BASE_URL}
+  model: ${CAPTCHA_VLM_MODEL}
+
+# browser-use 行为配置
+browser_use:
+  timeout_screenshot: ${TIMEOUT_ScreenshotEvent:-30}
+  dom_wait_seconds: ${BROWSER_USE_DOM_WAIT_SECONDS:-2.0}
+  window_width: 1366
+  window_height: 900
+  viewport_width: 1280
+  viewport_height: 800

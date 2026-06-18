@@ -1,0 +1,76 @@
+# Python virtual environment
+.venv312/
+.venv/
+venv/
+env/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Environment variables
+.env
+
+# IDE
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs
+*.log
+bash.exe.stackdump
+
+# Playwright MCP cache/logs
+
+# JoyCode internal
+.joycode/
+
+# Claude internal
+
+# Artifacts / generated output
+artifacts/
+
+# OCR captcha images
+captcha.png
+
+# Codegen sandbox (generated scripts)
+codegen_sandbox/
+
+# Python compiled
+*.pyc
+*.pyo
+
+# pytest
+.pytest_cache/
+
+# mypy
+.mypy_cache/
+
+# Coverage
+htmlcov/
+.coverage
+.coverage.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Requirements (lock files are optional)
+# requirements_312_new.txt  -- keep this tracked
+
+# PowerShell scripts (generated)
+reset_t03.ps1
+run-claude-codegen.ps1

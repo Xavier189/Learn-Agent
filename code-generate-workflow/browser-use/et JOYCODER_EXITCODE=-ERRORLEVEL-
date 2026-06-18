@@ -1,0 +1,30 @@
+[33m659b903f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m feat: 双截图方案——SOM标记截图+纯净截图同时发送给LLM，纯净图用于读验证码/文字，SOM图用于定位元素index
+[33meb0e5faa[m backup: serializer.py before interceptor changes
+[33m702b7352[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Fix: Catch TypeError during lmnr import to prevent CLI startup crash (#4046) (#4104)
+[33m80f798bc[m[33m ([m[1;31morigin/fix/handle-lmnr-type-error-on-import-4046[m[33m)[m drop test
+[33ma336bd8a[m Merge remote-tracking branch 'origin/main' into fix/handle-lmnr-type-error-on-import-4046
+[33md49d3bd1[m fix input clear fallbacks and clarify clear-then-type behavior (#4692)
+[33m4476f6e1[m fix input clear fallbacks and clarify clear-then-type behavior
+[33m91d2eff4[m fix: add utf-8 encoding to Local State file read in list_chrome_profiles (#4690)
+[33m9c314e62[m Merge branch 'main' into fix/local-state-utf8-encoding
+[33m4c2d136d[m fix: add utf-8 encoding to Local State file read in list_chrome_profiles
+[33m15373241[m improve connect failure UX: fix chrome://inspect link and add fallbac… (#4678)
+[33md0fbf4c5[m improve connect failure UX: fix chrome://inspect link and add fallback guidance
+[33mef32ed70[m ci: pin stale workflow action (#4656)
+[33mb1f755d5[m Merge branch 'main' into codex/ci-pin-stale-bot-sha
+[33m5970007d[m close alias for BrowserSession stop (#4665)
+[33m76604913[m Merge branch 'main' into fix/browser-session-close
+[33mc1eb87a3[m close alias for BrowserSession stop thousands of users have attempted to use close, so why not add it
+[33m36438e40[m prefer Playwright chromium over sys Chrome by default (#4664)
+[33m03e2bc4d[m prefer Playwright chromium over sys Chrome by default
+[33m700833d2[m fix: handle BrokenPipeError gracefully when MCP client disconnects (#4663)
+[33mdf4e2f9f[m fix: handle BrokenPipeError gracefully when MCP client disconnects
+[33m77752653[m Merge branch 'main' into codex/ci-pin-stale-bot-sha
+[33m1324a884[m fix pagination classifier to prioritize semantic labels over glyph syms (#4661)
+[33m9ad4c63c[m  fix pagination classifier to prioritize semantic labels over shared glyph symbols
+[33m24be2f04[m fix sensitive_data redaction order to prevent substring leaks (#4660)
+[33m65f87b7f[m fix sensitive_data redaction order to prevent substring leaks
+[33m67c2eddf[m fix asyncio.get_event_loop for python 3.14 compat (#4659)
+[33m99a86742[m fix asyncio.get_event_loop for python 3.14 cli compatibilit
+[33m184c4971[m fix(#4631): clear dom cache after scroll to prevent stale extract data (#4658)
+[33m60e77672[m Merge branch 'main' into issue-4631-review

@@ -1,0 +1,60 @@
+diff --git a/browser_use/agent/service.py b/browser_use/agent/service.py
+index 9b2fff1f..a33c2d64 100644
+--- a/browser_use/agent/service.py
++++ b/browser_use/agent/service.py
+@@ -1927,6 +1927,45 @@ class Agent(Generic[Context, AgentStructuredOutput]):
+ 
+ 	# endregion - URL replacement
+ 
++	# region - LLM message dump (截图+标签落盘)
++	async def _dump_llm_messages(self, input_messages: list[BaseMessage]) -> None:
++		"""将发送给 LLM 的消息（截图+标签文本）落盘到 research/send_message 目录"""
++		import base64
++
++		dump_dir = Path(r'D:\Workspace\Projects\cc-digital\myAgent\research\send_message')
++		step_dir = dump_dir / f'step_{self.state.n_steps:03d}'
++		step_dir.mkdir(parents=True, exist_ok=True)
++
++		img_idx = 0
++		text_parts: list[str] = []
++
++		for msg_i, msg in enumerate(input_messages):
++			content = msg.content
++			if isinstance(content, str):
++				text_parts.append(f'--- message[{msg_i}] type={type(msg).__name__} ---\n{content}\n')
++			elif isinstance(content, list):
++				for part in content:
++					if hasattr(part, 'text'):
++						text_parts.append(f'--- message[{msg_i}] text ---\n{part.text}\n')
++					elif hasattr(part, 'image_url'):
++						url = part.image_url.url
++						if url.startswith('data:'):
++							# 提取 base64 数据并保存为图片
++							b64_data = url.split(',', 1)[1] if ',' in url else ''
++							img_bytes = base64.b64decode(b64_data)
++							img_path = step_dir / f'screenshot_{img_idx:02d}.png'
++							img_path.write_bytes(img_bytes)
++							text_parts.append(f'--- message[{msg_i}] image -> {img_path.name} ---\n')
++							img_idx += 1
++						else:
++							text_parts.append(f'--- message[{msg_i}] image_url: {url[:100]} ---\n')
++
++		# 保存文本内容
++		text_path = step_dir / 'messages.txt'
++		text_path.write_text('\n'.join(text_parts), encoding='utf-8')
++
++	# endregion - LLM message dump
++
+ 	@time_execution_async('--get_next_action')
+ 	@observe_debug(ignore_input=True, ignore_output=True, name='get_model_output')
+ 	async def get_model_output(self, input_messages: list[BaseMessage]) -> AgentOutput:
+@@ -1934,6 +1973,9 @@ class Agent(Generic[Context, AgentStructuredOutput]):
+ 
+ 		urls_replaced = self._process_messsages_and_replace_long_urls_shorter_ones(input_messages)
+ 
++		# === 落盘 LLM 消息（截图+标签）===
++		await self._dump_llm_messages(input_messages)
++
+ 		# Build kwargs for ainvoke
+ 		# Note: ChatBrowserUse will automatically generate action descriptions from output_format schema
+ 		kwargs: dict = {'output_format': self.AgentOutput, 'session_id': self.session_id}

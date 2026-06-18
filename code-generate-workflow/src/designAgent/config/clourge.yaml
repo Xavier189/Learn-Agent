@@ -1,0 +1,31 @@
+# designAgent flow 配置 · 催收系统 (clourge)
+# ============================================
+# 跑法：python -m src.designAgent.run --config clourge
+#
+# 跑前请配置 hosts：
+#   172.23.68.1 clourge.jd.com
+#
+# 跑前请在 .env 里补上凭据：
+#   CLOURGE_USERNAME=zwtest7
+#   CLOURGE_PASSWORD=Cuishou1!
+
+flow_id: clourge
+start_url: https://clourge.jd.com/#/login
+
+goal: |
+  完成催收系统操作：
+  任务为以下子任务：
+  1. 在登录页输入账号，输入密码和验证码完成登录
+  2. 登录后进入主页面，依次点击上方栏的“智能作业”，左侧栏的“智能作业”，“我的云催任务”，能看到客户列表，在客户列表上方的“快捷查询”栏点击“待跟进”，然后从头开始选择任务点击“作业”
+  3. 点击客户表格中“PC”栏下面的的按钮拨号，拨号后要么提示软电话断开连接，要么能看到拨号计时，然后在旁边能看到“电话作业”，“工具作业”等信息的界面中点击右侧的箭头，直到看到“催收小结”为止，点击催收小结在其中填入“客户有还款意愿”。
+  4. 然后在右上角点击“下一案件”，重复步骤3（不步骤3. 点击客户表格中“PC”栏下面的的按钮拨号，拨号后要么提示软电话断开连接，要么能看到拨号计时，然后在旁边能看到“电话作业”，“工具作业”等信息的界面中点击右侧的箭头，直到看到“催收小结”为止，点击催收小结在其中填入“客户有还款意愿”。）
+
+credentials:
+  username_env: CLOURGE_USERNAME
+  password_env: CLOURGE_PASSWORD
+
+constraints:
+  max_steps_per_subtask: 30
+  headless: false
+  keep_partial_codegen: true
+  codegen_mode: claude_code

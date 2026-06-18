@@ -1,0 +1,38 @@
+# designAgent flow 配置示例 · 京东言犀登录
+# ============================================
+# 跑法：
+#     python -m src.designAgent.run --config jd_login
+# 简写规则：'jd_login' = src/designAgent/config/jd_login.yaml
+#
+# 跑前请在 .env 里补上凭据：
+#     JD_YXKA_USERNAME=你的账号
+#     JD_YXKA_PASSWORD=你的密码
+
+flow_id: jd_yxka
+start_url: https://yxka-open.jd.com/signin
+
+goal: |
+  完成京东言犀外呼操作：
+  （注意：前端的dom信息很多带有歧义，SOM截图标记的标号优先级最高，也最好不要点任何弹窗提示，除非弹窗影响到实际操作。
+  除了验证码阶段可以一次性多步走之外，其他流程最好一步一走）
+  任务为以下3个子任务：
+  1. 在登录页输入账号 / 密码，如果出现字符验证码，识别后填入
+  2. 点击左侧栏的左上方的最下方的图标，进入人机协同后台后滑动页面找到工作台按钮，进入工作台，工作台当中有客户详情，外呼电话，预约计划等完全一样的字段
+  3. 从工作台中进入客户详情，点击任务边上的下拉框，点击任务名，再点击右边的“确认”按钮，查看当前任务是否有客户，每选择一个任务后都要点击确认才行，找到可拨打客户之后点击的“绿色的”外呼按钮，
+  外呼成功的标志是计时处不是00:00：00，而是其他数字；之后在“预约、沟通记录”中任务进展中点击“跟进”按钮，并在“沟通小结”中填入“态度积极”，这里要放在一个子任务中。
+
+
+credentials:
+  username_env: JD_YXKA_USERNAME
+  password_env: JD_YXKA_PASSWORD
+
+tools:
+  # 启用 ddddocr 识别字符/算式验证码（复用 ocr/captcha_ocr.py）
+  - captcha_solver
+
+constraints:
+  max_steps_per_subtask: 30
+  headless: false
+  keep_partial_codegen: true
+  # codegen 路径：llm（原有 LLM 合成循环）或 claude_code（调 Claude Code CLI）
+  codegen_mode: claude_code
